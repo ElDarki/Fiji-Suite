@@ -1,11 +1,9 @@
 #include "multiview-dock.hpp"
-#include "../view/icons.hpp"
+#include "icons.hpp"
 
-#include "canvas-clone-dock.hpp"
-#include "canvas-dock.hpp"
+#include "picture.hpp"
+#include "text.hpp"
 #include <cmath>
-#include <obs-frontend-api.h>
-#include <obs-module.h>
 #include <QContextMenuEvent>
 #include <QDockWidget>
 #include <QGuiApplication>
@@ -15,29 +13,20 @@
 #include <QScreen>
 #include <QStyle>
 #include "../model/display-fit.hpp"
-#include "../obs/safe-areas.hpp"
 
-extern std::list<CanvasDock *> canvas_docks;
-extern std::list<CanvasCloneDock *> canvas_clone_docks;
-#include "../controller/outputs-controller.hpp"
 // The outputs (fiji-suite.cpp).
-fiji::controller::OutputsController *fiji_outputs();
+static fiji::controller::MultiviewController *controller = nullptr;
 
 static std::list<MultiviewDock *> multiviews;
 // The multiview currently covering OBS's centre area, and whether the main preview was on before it.
 static MultiviewDock *overPreview = nullptr;
 static bool previewWasEnabled = true;
 
-CanvasTile::CanvasTile(obs_canvas_t *canvas_, const QString &dockName_, CanvasDock *canvasDock_, bool mainCanvas_,
-		       QWidget *parent)
+CanvasTile::CanvasTile(const fiji::controller::MultiviewCanvas &canvas, QWidget *parent)
 	: QFrame(parent),
-	  canvas(OBSGetWeakRef(canvas_)),
-	  canvasName(QString::fromUtf8(obs_canvas_get_name(canvas_))),
-	  dockName(dockName_),
-	  canvasDock(canvasDock_),
-	  mainCanvas(mainCanvas_),
-	  outputs(QString::fromUtf8(obs_canvas_get_name(canvas_)), mainCanvas_),
-	  display(new fiji::app::ObsDisplayWidget(this)),
+	  info(canvas),
+	  outputs(canvas.name, canvas.main),
+	  display(fiji::view::canvasPicture(canvas.id, this)),
 	  title(new QLabel(this)),
 	  chipsLayout(new QVBoxLayout)
 {
@@ -56,8 +45,6 @@ CanvasTile::CanvasTile(obs_canvas_t *canvas_, const QString &dockName_, CanvasDo
 
 	display->setMinimumSize(QSize(120, 68));
 	display->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-	connect(display, &fiji::app::ObsDisplayWidget::DisplayCreated,
-		[this]() { obs_display_add_draw_callback(display->GetDisplay(), Draw, this); });
 	layout->addWidget(display, 1);
 
 	chipsLayout->setContentsMargins(0, 0, 0, 0);
@@ -69,50 +56,15 @@ CanvasTile::CanvasTile(obs_canvas_t *canvas_, const QString &dockName_, CanvasDo
 	UpdateTitle();
 }
 
-CanvasTile::~CanvasTile()
-{
-	obs_display_remove_draw_callback(display->GetDisplay(), Draw, this);
-}
-
-void CanvasTile::Draw(void *data, uint32_t cx, uint32_t cy)
-{
-	auto tile = static_cast<CanvasTile *>(data);
-	OBSCanvas canvas = OBSGetStrongRef(tile->canvas);
-	if (!canvas || obs_canvas_removed(canvas)) {
-		return;
-	}
-	obs_video_info ovi = {};
-	if (!obs_canvas_get_video_info(canvas, &ovi) || !ovi.base_width || !ovi.base_height) {
-		return;
-	}
-
-	int x, y;
-	float scale;
-	fiji::model::scaleAndCenter(ovi.base_width, ovi.base_height, cx, cy, x, y, scale);
-
-	gs_viewport_push();
-	gs_projection_push();
-	const bool previous = gs_set_linear_srgb(true);
-
-	gs_ortho(0.0f, float(ovi.base_width), 0.0f, float(ovi.base_height), -100.0f, 100.0f);
-	gs_set_viewport(x, y, int(scale * float(ovi.base_width)), int(scale * float(ovi.base_height)));
-	obs_canvas_render(canvas);
-
-	gs_set_linear_srgb(previous);
-	gs_projection_pop();
-	gs_viewport_pop();
-}
-
 void CanvasTile::UpdateTitle()
 {
-	auto text = mainCanvas ? QString::fromUtf8(obs_module_text("MainCanvas")) : canvasName;
-	OBSCanvas c = OBSGetStrongRef(canvas);
-	obs_video_info ovi = {};
-	if (c && obs_canvas_get_video_info(c, &ovi)) {
-		text += QStringLiteral("  %1x%2").arg(ovi.base_width).arg(ovi.base_height);
+	auto text = info.main ? fiji::view::moduleText("MainCanvas") : info.name;
+	const QSize size = info.baseSize ? info.baseSize() : QSize();
+	if (!size.isEmpty()) {
+		text += QStringLiteral("  %1x%2").arg(size.width()).arg(size.height());
 	}
-	if (canvasDock && canvasDock->IsStudioMode()) {
-		text += QStringLiteral("  ·  ") + QString::fromUtf8(obs_module_text("StudioMode"));
+	if (info.studioMode && info.studioMode()) {
+		text += QStringLiteral("  ·  ") + fiji::view::moduleText("StudioMode");
 	}
 	if (title->text() != text) {
 		title->setText(text);
@@ -198,20 +150,20 @@ void CanvasTile::UpdateOutputs(const QList<fiji::model::MultiviewOutput> &states
 		const auto sep = QStringLiteral("  ·  ");
 		switch (s.state) {
 		case fiji::model::ChipState::Reconnecting:
-			text += sep + QString::fromUtf8(obs_module_text("OutputReconnecting"));
+			text += sep + fiji::view::moduleText("OutputReconnecting");
 			break;
 		case fiji::model::ChipState::Live:
-			text += sep + QString::fromUtf8(obs_module_text("OutputLive")) + QStringLiteral(" ") +
+			text += sep + fiji::view::moduleText("OutputLive") + QStringLiteral(" ") +
 				fiji::model::liveTime(s.liveSeconds);
 			if (s.showRate) {
 				text += sep + QStringLiteral("%1 kb/s").arg(s.kbps);
 			}
 			if (s.droppedPercent >= 0) {
-				text += sep + QString::fromUtf8(obs_module_text("OutputDropped")).arg(s.droppedPercent, 0, 'f', 1);
+				text += sep + fiji::view::moduleText("OutputDropped").arg(s.droppedPercent, 0, 'f', 1);
 			}
 			break;
 		case fiji::model::ChipState::Idle:
-			text += sep + QString::fromUtf8(obs_module_text("OutputIdle"));
+			text += sep + fiji::view::moduleText("OutputIdle");
 			break;
 		}
 		if (chip.text->text() != text) {
@@ -235,11 +187,11 @@ void CanvasTile::UpdateOutputs(const QList<fiji::model::MultiviewOutput> &states
 void CanvasTile::mouseDoubleClickEvent(QMouseEvent *event)
 {
 	QFrame::mouseDoubleClickEvent(event);
-	if (dockName.isEmpty()) {
+	if (info.dockName.isEmpty()) {
 		return;
 	}
-	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
-	auto dock = main_window ? main_window->findChild<QDockWidget *>(dockName) : nullptr;
+	const auto main_window = fiji::view::mainWindow();
+	auto dock = main_window ? main_window->findChild<QDockWidget *>(info.dockName) : nullptr;
 	if (dock) {
 		dock->show();
 		dock->raise();
@@ -269,7 +221,9 @@ MultiviewDock::~MultiviewDock()
 	multiviews.remove(this);
 	if (overPreview == this) {
 		overPreview = nullptr;
-		obs_frontend_set_preview_enabled(previewWasEnabled);
+		if (controller && controller->setPreviewEnabled) {
+			controller->setPreviewEnabled(previewWasEnabled);
+		}
 	}
 }
 
@@ -279,15 +233,17 @@ void MultiviewDock::ToggleOverMainPreview()
 		overPreview->close(); // deletes it, which turns the main preview back on
 		return;
 	}
-	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
+	const auto main_window = fiji::view::mainWindow();
 	auto central = main_window ? main_window->centralWidget() : nullptr;
 	if (!central) {
 		return;
 	}
 	// The main preview is switched off while it is covered, so it neither renders underneath nor
 	// shows through; it goes back to how it was when the multiview is closed.
-	previewWasEnabled = obs_frontend_preview_enabled();
-	obs_frontend_set_preview_enabled(false);
+	previewWasEnabled = controller && controller->previewEnabled ? controller->previewEnabled() : true;
+	if (controller && controller->setPreviewEnabled) {
+		controller->setPreviewEnabled(false);
+	}
 	auto view = new MultiviewDock(central, true);
 	overPreview = view;
 	view->setAttribute(Qt::WA_DeleteOnClose);
@@ -321,19 +277,9 @@ void MultiviewDock::Rebuild()
 {
 	Clear();
 
-	OBSCanvasAutoRelease main = obs_get_main_canvas();
-	if (main) {
-		tiles.push_back(new CanvasTile(main, QString(), nullptr, true, this));
-	}
-	for (const auto &dock : canvas_docks) {
-		if (dock->GetCanvas() && dock->parentWidget()) {
-			tiles.push_back(new CanvasTile(dock->GetCanvas(), dock->parentWidget()->objectName(), dock, false, this));
-		}
-	}
-	for (const auto &dock : canvas_clone_docks) {
-		if (dock->GetCanvas() && dock->parentWidget()) {
-			tiles.push_back(
-				new CanvasTile(dock->GetCanvas(), dock->parentWidget()->objectName(), nullptr, false, this));
+	if (controller && controller->canvases) {
+		for (const auto &canvas : controller->canvases()) {
+			tiles.push_back(new CanvasTile(canvas, this));
 		}
 	}
 
@@ -347,16 +293,10 @@ void MultiviewDock::Rebuild()
 
 void MultiviewDock::Refresh()
 {
-	if (!fiji_outputs() || tiles.empty()) {
+	if (!controller || !controller->outputs || tiles.empty()) {
 		return;
 	}
-	QList<fiji::model::MultiviewOutput> states;
-	const auto now = QDateTime::currentDateTime();
-	for (const auto &s : fiji_outputs()->states()) {
-		states.append({s.name, s.type, s.server, s.canvas, s.main, s.active, s.reconnecting,
-			       s.startTime.isValid() ? s.startTime.secsTo(now) : 0, s.totalBytes, s.totalFrames,
-			       s.droppedFrames});
-	}
+	const QList<fiji::model::MultiviewOutput> states = controller->outputs();
 	for (auto tile : tiles) {
 		tile->UpdateOutputs(states);
 	}
@@ -366,13 +306,13 @@ void MultiviewDock::contextMenuEvent(QContextMenuEvent *event)
 {
 	QMenu menu(this);
 	if (window) {
-		menu.addAction(QString::fromUtf8(obs_frontend_get_locale_string("Close")), this, [this] { close(); });
+		menu.addAction(fiji::view::obsText("Close"), this, [this] { close(); });
 	} else {
-		auto over = menu.addAction(QString::fromUtf8(obs_module_text("MultiviewOverPreview")), this,
+		auto over = menu.addAction(fiji::view::moduleText("MultiviewOverPreview"), this,
 					    [] { ToggleOverMainPreview(); });
 		over->setCheckable(true);
 		over->setChecked(overPreview != nullptr);
-		auto fullscreen = menu.addMenu(QString::fromUtf8(obs_module_text("MultiviewFullscreen")));
+		auto fullscreen = menu.addMenu(fiji::view::moduleText("MultiviewFullscreen"));
 		const auto screens = QGuiApplication::screens();
 		for (int i = 0; i < screens.size(); i++) {
 			auto screen = screens[i];
@@ -382,7 +322,7 @@ void MultiviewDock::contextMenuEvent(QContextMenuEvent *event)
 				// its own top-level window; Esc or the right-click menu closes it
 				auto view = new MultiviewDock(nullptr, true);
 				view->setAttribute(Qt::WA_DeleteOnClose);
-				view->setWindowTitle(QString::fromUtf8(obs_module_text("FijiSuiteMultiview")));
+				view->setWindowTitle(fiji::view::moduleText("FijiSuiteMultiview"));
 				view->setGeometry(screen->geometry());
 				view->showFullScreen();
 			});
@@ -398,6 +338,11 @@ void MultiviewDock::keyPressEvent(QKeyEvent *event)
 		return;
 	}
 	QFrame::keyPressEvent(event);
+}
+
+void MultiviewDock::SetController(fiji::controller::MultiviewController *c)
+{
+	controller = c;
 }
 
 void MultiviewDock::RebuildAll()

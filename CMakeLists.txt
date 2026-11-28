@@ -82,8 +82,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/docks/canvas-dock.hpp
   src/docks/canvas-clone-dock.cpp
   src/docks/canvas-clone-dock.hpp
-  src/docks/multiview-dock.cpp
-  src/docks/multiview-dock.hpp
+  src/view/multiview-dock.cpp
+  src/view/multiview-dock.hpp
   src/docks/scenes-dock.cpp
   src/docks/scenes-dock.hpp
   src/docks/sources-dock.cpp
@@ -239,6 +239,11 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/frontend-settings.cpp
   src/obs/frontend-settings.hpp
   src/obs/canvas-editor.cpp
+  src/app/canvas-picture.cpp
+  src/app/canvas-picture.hpp
+  src/view/picture.cpp
+  src/view/picture.hpp
+  src/controller/multiview-controller.hpp
   src/obs/canvas-editor.hpp
   src/obs/settings-catalog.cpp
   src/obs/settings-catalog.hpp

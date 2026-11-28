@@ -3,7 +3,6 @@
 #include "../model/multiview.hpp"
 #include <list>
 #include <map>
-#include <obs.hpp>
 #include <QElapsedTimer>
 #include <QColor>
 #include <QFrame>
@@ -11,10 +10,11 @@
 #include <QLabel>
 #include <QPointer>
 #include <QTimer>
-#include "../app/obs-display-widget.hpp"
+#include "../controller/multiview-controller.hpp"
+#include <functional>
 
-class CanvasDock;
 
+// VIEW layer.
 // One canvas in the multiview: its live program picture and the outputs it feeds.
 // The live border and the warning text colours can be set by a theme, the way OBS themes colour the volume meter:
 //   CanvasTile { qproperty-liveColor: #c8243f; qproperty-warningColor: #8f5000; }
@@ -29,35 +29,27 @@ private:
 		QLabel *text = nullptr;
 	};
 
-	// weak, so an open multiview never keeps a removed canvas alive
-	OBSWeakCanvas canvas;
-	QString canvasName;
-	QString dockName;
-	QPointer<CanvasDock> canvasDock;
-	bool mainCanvas;
+	fiji::controller::MultiviewCanvas info;
 	bool live = false;
 	QColor liveColor{0xd9, 0x2c, 0x2c};
 	QColor warningColor{0xe0, 0xa0, 0x00};
 
 	void ApplyBorderStyle();
 
-	fiji::app::ObsDisplayWidget *display;
+	QWidget *display;
 	QLabel *title;
 	QVBoxLayout *chipsLayout;
 	std::map<QString, Chip> chips;
 	fiji::model::TileOutputs outputs; // which outputs are on this canvas, and their status
 	QElapsedTimer clock;
 
-	static void Draw(void *data, uint32_t cx, uint32_t cy);
 	void UpdateTitle();
 
 protected:
 	void mouseDoubleClickEvent(QMouseEvent *event) override;
 
 public:
-	CanvasTile(obs_canvas_t *canvas, const QString &dockName, CanvasDock *canvasDock, bool mainCanvas,
-		   QWidget *parent = nullptr);
-	~CanvasTile();
+	explicit CanvasTile(const fiji::controller::MultiviewCanvas &canvas, QWidget *parent = nullptr);
 
 	void UpdateOutputs(const QList<fiji::model::MultiviewOutput> &states);
 
@@ -91,6 +83,8 @@ public:
 
 	// Canvases changed: rebuild every open multiview.
 	static void RebuildAll();
+	// What every multiview asks of the plugin (set once by the app).
+	static void SetController(fiji::controller::MultiviewController *controller);
 	// Canvases are about to go away: drop the tiles so nothing renders a dead canvas.
 	static void ClearAll();
 	// OBS is exiting: close the extra windows.

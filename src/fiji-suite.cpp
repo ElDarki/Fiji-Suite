@@ -9,7 +9,10 @@
 #include "view/name-dialog.hpp"
 #include "docks/canvas-clone-dock.hpp"
 #include "docks/canvas-dock.hpp"
-#include "docks/multiview-dock.hpp"
+#include "view/multiview-dock.hpp"
+#include "view/picture.hpp"
+#include "app/canvas-picture.hpp"
+#include "controller/multiview-controller.hpp"
 #include "docks/scenes-dock.hpp"
 #include "docks/sources-dock.hpp"
 #include "bridge/bot-link.hpp"
@@ -1418,6 +1421,66 @@ bool obs_module_load(void)
 	obs_frontend_add_dock_by_id("FijiSuiteTransitions", obs_module_text("FijiSuiteTransitions"),
 				    transitions_dock);
 	start_core(); // the decks register their hotkeys now, so OBS's settings show them
+	fiji::view::setMainWindow(main_window);
+	fiji::view::setCanvasPictureFactory(
+		[](const QString &canvasId, QWidget *parent) -> QWidget * { return new fiji::app::CanvasPicture(canvasId, parent); });
+	static fiji::controller::MultiviewController multiview_controller;
+	multiview_controller.canvases = [] {
+		QList<fiji::controller::MultiviewCanvas> list;
+		auto add = [&list](obs_canvas_t *canvas, const QString &dockName, bool main, CanvasDock *dock) {
+			fiji::controller::MultiviewCanvas c;
+			c.id = QString::fromUtf8(obs_canvas_get_uuid(canvas));
+			c.name = QString::fromUtf8(obs_canvas_get_name(canvas));
+			c.dockName = dockName;
+			c.main = main;
+			c.baseSize = [id = c.id] {
+				QSize size;
+				if (obs_canvas_t *found = obs_get_canvas_by_uuid(id.toUtf8().constData())) {
+					obs_video_info ovi = {};
+					if (!obs_canvas_removed(found) && obs_canvas_get_video_info(found, &ovi)) {
+						size = QSize(int(ovi.base_width), int(ovi.base_height));
+					}
+					obs_canvas_release(found);
+				}
+				return size;
+			};
+			if (dock) {
+				c.studioMode = [guard = QPointer<CanvasDock>(dock)] { return guard && guard->IsStudioMode(); };
+			}
+			list.append(c);
+		};
+		if (obs_canvas_t *main = obs_get_main_canvas()) {
+			add(main, QString(), true, nullptr);
+			obs_canvas_release(main);
+		}
+		for (const auto &dock : canvas_docks) {
+			if (dock->GetCanvas() && dock->parentWidget()) {
+				add(dock->GetCanvas(), dock->parentWidget()->objectName(), false, dock);
+			}
+		}
+		for (const auto &dock : canvas_clone_docks) {
+			if (dock->GetCanvas() && dock->parentWidget()) {
+				add(dock->GetCanvas(), dock->parentWidget()->objectName(), false, nullptr);
+			}
+		}
+		return list;
+	};
+	multiview_controller.outputs = [] {
+		QList<fiji::model::MultiviewOutput> states;
+		if (!fiji_outputs()) {
+			return states;
+		}
+		const auto now = QDateTime::currentDateTime();
+		for (const auto &s : fiji_outputs()->states()) {
+			states.append({s.name, s.type, s.server, s.canvas, s.main, s.active, s.reconnecting,
+				       s.startTime.isValid() ? s.startTime.secsTo(now) : 0, s.totalBytes, s.totalFrames,
+				       s.droppedFrames});
+		}
+		return states;
+	};
+	multiview_controller.previewEnabled = [] { return obs_frontend_preview_enabled(); };
+	multiview_controller.setPreviewEnabled = [](bool enabled) { obs_frontend_set_preview_enabled(enabled); };
+	MultiviewDock::SetController(&multiview_controller);
 	multiview_dock = new MultiviewDock(main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteMultiview", obs_module_text("FijiSuiteMultiview"), multiview_dock);
 	return true;
