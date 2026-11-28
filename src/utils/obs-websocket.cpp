@@ -4,7 +4,7 @@
 #include "../docks/output-dock.hpp"
 #include "../version.h"
 #include "../bridge/bot-link.hpp"
-#include "../decks/local-server.hpp"
+#include "../app/deck-server.hpp"
 #include "fiji-events.hpp"
 #include <obs-websocket-api.h>
 #include <obs-frontend-api.h>
@@ -19,15 +19,15 @@
 #include <QThread>
 
 obs_websocket_vendor vendor = nullptr;
-bool local_server_has_listeners();
 
 void fiji_emit_event(const char *event, obs_data_t *data)
 {
 	if (vendor) {
 		obs_websocket_vendor_emit_event(vendor, event, data);
 	}
-	if (auto server = LocalServer::Get()) {
-		server->Event(event, data);
+	if (fiji::app::DeckServerHost::hasListeners()) {
+		fiji::app::DeckServerHost::event(QString::fromUtf8(event),
+						 data ? QJsonDocument::fromJson(QByteArray(obs_data_get_json(data))).object() : QJsonObject());
 	}
 	fiji_core_event(event, data); // the plugin's own state machines (outputs)
 	// The bridge ACL turns the plugin's events into contract EVENTs (or SYNC_STATEs), on the UI thread.
@@ -43,7 +43,7 @@ bool fiji_events_wanted()
 {
 	auto link = fiji::bridge::BotLink::instance();
 	// the core (built at module load) always listens: its output states follow these events
-	return fiji_link_state() != nullptr || vendor || (link && link->acl().linked()) || local_server_has_listeners();
+	return fiji_link_state() != nullptr || vendor || (link && link->acl().linked()) || fiji::app::DeckServerHost::hasListeners();
 }
 
 // Whether the bot link is up, for the deck editor: Twitch triggers and chat steps only work while it is.

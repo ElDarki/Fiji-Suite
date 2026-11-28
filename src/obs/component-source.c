@@ -1,3 +1,5 @@
+// OBS adapter: the "Component" source type (a canvas shown as a source), registered by the plugin at load.
+
 #include <obs.h>
 #include <obs-module.h>
 

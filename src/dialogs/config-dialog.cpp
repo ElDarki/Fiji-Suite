@@ -1,4 +1,5 @@
-#include "../decks/local-server.hpp"
+#include "../app/deck-server.hpp"
+#include "../bridge/deck-server.hpp"
 #include "../view/icons.hpp"
 #include "../model/stream-platforms.hpp"
 #include "../state/link-state.hpp"
@@ -283,13 +284,13 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 	deckRow->addWidget(deckReset);
 	auto deckNetwork = new QCheckBox(QString::fromUtf8(obs_module_text("DeckNetwork")));
 	auto showDeckAddress = [deckAddress, deckNetwork] {
-		auto server = LocalServer::Get();
+		auto server = fiji::app::DeckServerHost::get();
 		if (!server) {
 			deckAddress->setText(QString());
 			return;
 		}
-		const auto network = server->NetworkAddress();
-		deckAddress->setText(deckNetwork->isChecked() && !network.isEmpty() ? network : server->LocalAddress());
+		const auto network = server->networkAddress();
+		deckAddress->setText(deckNetwork->isChecked() && !network.isEmpty() ? network : server->localAddress());
 	};
 	if (auto user_config = obs_frontend_get_user_config()) {
 		deckNetwork->setChecked(config_get_bool(user_config, "FijiSuite", "DeckNetwork"));
@@ -299,11 +300,11 @@ OBSBasicSettings::OBSBasicSettings(QMainWindow *parent) : QDialog(parent)
 			config_set_bool(user_config, "FijiSuite", "DeckNetwork", checked);
 			config_save_safe(user_config, "tmp", "bak");
 		}
-		LocalServer::Start(); // listens on the new set of addresses
+		fiji::app::DeckServerHost::start(); // listens on the new set of addresses
 		showDeckAddress();
 	});
 	connect(deckReset, &QPushButton::clicked, [showDeckAddress] {
-		LocalServer::ResetToken();
+		fiji::app::DeckServerHost::resetToken();
 		showDeckAddress();
 	});
 	showDeckAddress();

@@ -73,7 +73,7 @@ endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
   src/fiji-suite.cpp
-  src/component-source.c
+  src/obs/component-source.c
   resources.qrc
   src/version.h)
 
@@ -95,9 +95,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/docks/transform-dock.cpp
   src/docks/transform-dock.hpp)
 
-target_sources(${PROJECT_NAME} PRIVATE
-  src/decks/local-server.cpp
-  src/decks/local-server.hpp)
+target_sources(${PROJECT_NAME} PRIVATE)
 
 target_sources(${PROJECT_NAME} PRIVATE
   src/dialogs/config-dialog.cpp
@@ -171,6 +169,8 @@ set(FIJI_CORE_SOURCES
   src/model/stream-platforms.hpp
   src/model/theme-files.cpp
   src/model/theme-files.hpp
+  src/model/web-files.cpp
+  src/model/web-files.hpp
   src/model/transitions.cpp
   src/model/transitions.hpp
   src/obs/deck-port.hpp
@@ -193,6 +193,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   ${FIJI_CORE_SOURCES}
   src/bridge/bot-link.cpp
   src/bridge/bot-link.hpp
+  src/bridge/deck-server.cpp
+  src/bridge/deck-server.hpp
   src/bridge/link-transport.cpp
   src/bridge/link-transport.hpp
   src/obs/obs-data-store.cpp
@@ -209,6 +211,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-look.hpp
   src/obs/obs-icons.cpp
   src/obs/obs-icons.hpp
+  src/obs/deck-server-settings.cpp
+  src/obs/deck-server-settings.hpp
   src/obs/display.cpp
   src/obs/display.hpp
   src/obs/safe-areas.cpp
@@ -231,6 +235,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/display-widget.hpp
   src/app/obs-display-widget.cpp
   src/app/obs-display-widget.hpp
+  src/app/deck-server.cpp
+  src/app/deck-server.hpp
   src/view/restart-notice.cpp
   src/view/restart-notice.hpp
   src/view/transitions-dock.cpp

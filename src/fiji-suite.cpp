@@ -1,5 +1,6 @@
 #include "dialogs/config-dialog.hpp"
-#include "decks/local-server.hpp"
+#include "app/deck-server.hpp"
+#include "bridge/deck-server.hpp"
 #include <QDesktopServices>
 #include <QUrl>
 #include "view/name-dialog.hpp"
@@ -922,7 +923,7 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 		if (scenes_dock) {
 			QMetaObject::invokeMethod(scenes_dock, "FinishedLoading", Qt::QueuedConnection);
 		}
-		LocalServer::Start();
+		fiji::app::DeckServerHost::start();
 		// The bot link runs whenever a bot address is set, independent of the remote control switch.
 		// It starts here, not earlier: the bot may ask for OBS state as soon as it is connected.
 		start_core();
@@ -941,7 +942,7 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 		save_current_profile_config(true);
 	} else if (event == OBS_FRONTEND_EVENT_EXIT || event == OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN) {
 		stop_core(); // the bot link, and the decks: every key and sound stops, the hotkeys go
-		LocalServer::Stop();
+		fiji::app::DeckServerHost::stop();
 		MultiviewDock::CloseWindows();
 		MultiviewDock::ClearAll();
 		if (current_profile_config) {
@@ -1215,8 +1216,8 @@ bool obs_module_load(void)
 	obs_frontend_add_tools_menu_item(
 		obs_module_text("OpenDecks"),
 		[](void *) {
-			if (auto server = LocalServer::Get()) {
-				QDesktopServices::openUrl(QUrl(server->LocalAddress()));
+			if (auto server = fiji::app::DeckServerHost::get()) {
+				QDesktopServices::openUrl(QUrl(server->localAddress()));
 			}
 		},
 		nullptr);
@@ -1353,7 +1354,7 @@ void unload_obs_websocket();
 void obs_module_unload()
 {
 	stop_core();
-	LocalServer::Stop();
+	fiji::app::DeckServerHost::stop();
 	unload_obs_websocket();
 	obs_frontend_remove_save_callback(save_load, nullptr);
 	obs_frontend_remove_event_callback(frontend_event, nullptr);

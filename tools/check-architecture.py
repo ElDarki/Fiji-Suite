@@ -27,10 +27,8 @@ LAYERS = ("model", "state", "controller", "bridge", "obs", "view", "app")
 # Code from before the MVC + State layout. It moves into the layers one piece at a time; remove an entry when it
 # is gone. Never add one: new code goes into a layer.
 LEGACY = {
-    "src/component-source.c",
     "src/fiji-suite.cpp",
     "src/version.h.in",
-    "src/decks",
     "src/dialogs",
     "src/docks",
     "src/utils",

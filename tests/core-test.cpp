@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/web-files.hpp"
 #include "../src/model/display-fit.hpp"
 #include "../src/model/stream-platforms.hpp"
 #include "../src/model/captures.hpp"
@@ -1323,6 +1324,16 @@ static void test_display_fit()
 	CHECK(x == 260 && y == 365);
 }
 
+// ---- the deck pages' files -------------------------------------------------------------------------------------
+static void test_web_files()
+{
+	CHECK(model::isWebFileName("board.html") && model::isWebFileName("deck-engine.js") && model::isWebFileName("a_b-1.css"));
+	CHECK(!model::isWebFileName("../bot.env") && !model::isWebFileName(".hidden") && !model::isWebFileName("sub/dir.js"));
+	CHECK(!model::isWebFileName("") && !model::isWebFileName("C:\\x"));
+	CHECK(model::webContentType("board.html") == "text/html; charset=utf-8");
+	CHECK(model::webContentType("x.woff2") == "font/woff2" && model::webContentType("x.bin") == "application/octet-stream");
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1339,6 +1350,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_web_files();
 	test_display_fit();
 	test_stream_platforms();
 	test_captures();
