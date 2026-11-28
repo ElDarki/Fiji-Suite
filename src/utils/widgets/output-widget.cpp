@@ -9,13 +9,13 @@
 #include <QMessageBox>
 #include <QRegularExpression>
 #include <QTime>
-#include <src/utils/color.hpp>
+#include "../../view/color.hpp"
 #include <src/utils/icon.hpp>
 #include <QContextMenuEvent>
 #include <QMenu>
-#include <src/dialogs/name-dialog.hpp>
+#include "../../view/name-dialog.hpp"
 #include <src/docks/output-dock.hpp>
-#include <src/utils/obs-websocket-api.h>
+#include <obs-websocket-api.h>
 #include "../fiji-events.hpp"
 #include <util/config-file.h>
 #include <util/platform.h>

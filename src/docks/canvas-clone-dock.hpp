@@ -1,7 +1,7 @@
 #pragma once
 #include "../utils/widgets/projector.hpp"
 #include "../utils/widgets/qt-display.hpp"
-#include "../utils/widgets/switching-splitter.hpp"
+#include "../view/widgets/switching-splitter.hpp"
 #include <obs.h>
 #include <QComboBox>
 #include <QFrame>

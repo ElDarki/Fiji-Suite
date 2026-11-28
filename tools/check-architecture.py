@@ -4,7 +4,8 @@
     python3 tools/check-architecture.py
 
 Checks
-- the include rules of each layer under src/ (model, state, controller, bridge, obs, view);
+- the include rules of each layer under src/ (model, state, controller, bridge, obs, view, and app: the composition
+  root, which may include every layer, libobs and widgets, and which no layer includes);
 - that only src/obs/ includes libobs among the new layers, and views never call obs_* functions;
 - that the legacy folders (code from before this layout) only shrink, and no unknown folder appears in src/;
 - BRIDGE_CONTRACT.md: its catalogue block parses, src/bridge/envelope.hpp matches its version and message types,
@@ -21,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 
-LAYERS = ("model", "state", "controller", "bridge", "obs", "view")
+LAYERS = ("model", "state", "controller", "bridge", "obs", "view", "app")
 
 # Code from before the MVC + State layout. It moves into the layers one piece at a time; remove an entry when it
 # is gone. Never add one: new code goes into a layer.
@@ -53,6 +54,7 @@ MAY_INCLUDE = {
     "controller": {"model", "state", "obs"},
     "bridge": {"controller", "model", "state"},
     "view": {"model", "state", "controller"},
+    "app": {"model", "state", "controller", "bridge", "obs", "view"},  # the composition root wires them all
 }
 
 
@@ -77,9 +79,9 @@ def check_layers(errors: list[str]) -> None:
 
         for m in LIBOBS.finditer(text):
             # Within the layers only the obs adapter's implementation files may include libobs.
-            if not (layer == "obs" and path.suffix in (".cpp", ".c")):
+            if not (layer in ("obs", "app") and path.suffix in (".cpp", ".c")):
                 errors.append(f"{where(m)} includes libobs ({m.group(1)}); only src/obs/*.cpp may")
-        if layer != "view":
+        if layer not in ("view", "app"):
             for m in WIDGETS.finditer(text):
                 errors.append(f"{where(m)} includes Qt Widgets ({m.group(1)}); only the view layer may")
         if layer in ("view", "model", "state", "bridge"):

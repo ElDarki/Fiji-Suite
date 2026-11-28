@@ -2,7 +2,6 @@
 
 #include <QVBoxLayout>
 
-#include "obs-module.h"
 
 NameDialog::NameDialog(QWidget *parent, const QString &title) : QDialog(parent)
 {

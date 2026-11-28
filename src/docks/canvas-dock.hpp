@@ -1,12 +1,12 @@
 
 #pragma once
-#include "../utils/event-filter.hpp"
+#include "../view/event-filter.hpp"
 #include "../obs/transition-port.hpp"
 #include <memory>
 #include "../utils/widgets/projector.hpp"
 #include "../utils/widgets/qt-display.hpp"
 #include "../utils/widgets/source-tree.hpp"
-#include "../utils/widgets/switching-splitter.hpp"
+#include "../view/widgets/switching-splitter.hpp"
 #include <graphics/matrix4.h>
 #include <graphics/vec2.h>
 #include <mutex>

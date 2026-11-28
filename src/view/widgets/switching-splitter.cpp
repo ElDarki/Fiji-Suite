@@ -1,5 +1,5 @@
 #include "switching-splitter.hpp"
-#include <obs-module.h>
+#include "../text.hpp"
 #include <QMenu>
 
 SwitchingSplitter::SwitchingSplitter(QWidget *parent) : QSplitter(parent)
@@ -11,7 +11,7 @@ SwitchingSplitter::SwitchingSplitter(QWidget *parent) : QSplitter(parent)
 			return;
 
 		QMenu menu;
-		auto action = menu.addAction(QString::fromUtf8(obs_module_text("AutomaticSwitchOrientation")));
+		auto action = menu.addAction(fiji::view::moduleText("AutomaticSwitchOrientation"));
 		action->setCheckable(true);
 		action->setChecked(automaticSwitching);
 		connect(action, &QAction::triggered, this, [this] {
@@ -19,7 +19,7 @@ SwitchingSplitter::SwitchingSplitter(QWidget *parent) : QSplitter(parent)
 			if (automaticSwitching)
 				doSwitchOrientation();
 		});
-		action = menu.addAction(QString::fromUtf8(obs_module_text("SwitchOrientation")));
+		action = menu.addAction(fiji::view::moduleText("SwitchOrientation"));
 		action->setEnabled(!automaticSwitching);
 		connect(action, &QAction::triggered, this, [this] {
 			if (orientation() == Qt::Horizontal)
@@ -27,7 +27,7 @@ SwitchingSplitter::SwitchingSplitter(QWidget *parent) : QSplitter(parent)
 			else
 				setOrientation(Qt::Horizontal);
 		});
-		action = menu.addAction(QString::fromUtf8(obs_module_text("SwitchPanels")));
+		action = menu.addAction(fiji::view::moduleText("SwitchPanels"));
 		connect(action, &QAction::triggered, this, [this, handle] {
 			auto handleIndex = 0;
 			while (this->handle(handleIndex) && this->handle(handleIndex) != handle)
@@ -59,7 +59,7 @@ SwitchingSplitter::SwitchingSplitter(QWidget *parent) : QSplitter(parent)
 				break;
 			}
 		}
-		action = menu.addAction(QString::fromUtf8(obs_module_text("ExpandAllPanels")));
+		action = menu.addAction(fiji::view::moduleText("ExpandAllPanels"));
 		action->setEnabled(collapsedPanels);
 		connect(action, &QAction::triggered, this, [this] {
 			auto sizes = this->sizes();

@@ -64,6 +64,8 @@ PROPERTIES AUTOMOC ON
             AUTORCC ON)
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/src/version.h)
+# Third-party headers kept as they come (obs-websocket's vendor API).
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/deps/obs-websocket-api)
 
 if(OS_WINDOWS)
   configure_file(cmake/windows/resources/installer-Windows.iss.in "${CMAKE_CURRENT_BINARY_DIR}/installer-Windows.generated.iss")
@@ -102,8 +104,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/dialogs/config-dialog.hpp
   src/dialogs/ffmpeg-output-dialog.cpp
   src/dialogs/ffmpeg-output-dialog.hpp
-  src/dialogs/name-dialog.cpp
-  src/dialogs/name-dialog.hpp
+  src/view/name-dialog.cpp
+  src/view/name-dialog.hpp
   src/dialogs/record-output-dialog.cpp
   src/dialogs/record-output-dialog.hpp
   src/dialogs/stream-output-dialog.cpp
@@ -211,6 +213,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/request-obs-api.hpp
   src/obs/obs-transitions.cpp
   src/obs/obs-transitions.hpp
+  src/view/text.cpp
+  src/view/text.hpp
   src/view/restart-notice.cpp
   src/view/restart-notice.hpp
   src/view/transitions-dock.cpp
@@ -219,8 +223,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/filters-dock.hpp
   src/obs/obs-stats.cpp
   src/obs/obs-stats.hpp
-  src/view/restart-notice.cpp
-  src/view/restart-notice.hpp
   src/view/stats-dock.cpp
   src/view/stats-dock.hpp
   src/view/update-offer.cpp
@@ -232,47 +234,47 @@ target_sources(${PROJECT_NAME} PRIVATE
 
 target_sources(${PROJECT_NAME} PRIVATE
   src/utils/fiji-events.hpp
-  src/utils/color.cpp
-  src/utils/event-filter.cpp
+  src/view/color.cpp
+  src/view/event-filter.cpp
   src/utils/icon.cpp
   src/utils/obs-websocket.cpp
-  src/utils/widgets/accessible-alignment-cell.cpp
-  src/utils/widgets/accessible-alignment-selector.cpp
-  src/utils/widgets/alignment-selector.cpp
-  src/utils/widgets/double-slider.cpp
-  src/utils/widgets/focus-scroll-spinbox.cpp
+  src/view/widgets/accessible-alignment-cell.cpp
+  src/view/widgets/accessible-alignment-selector.cpp
+  src/view/widgets/alignment-selector.cpp
+  src/view/widgets/double-slider.cpp
+  src/view/widgets/focus-scroll-spinbox.cpp
   src/utils/widgets/hotkey-edit.cpp
-  src/utils/widgets/locked-checkbox.cpp
+  src/view/widgets/locked-checkbox.cpp
   src/utils/widgets/output-widget.cpp
-  src/utils/widgets/pixmap-label.cpp
-  src/utils/widgets/scene-list-widget-item.cpp
-  src/utils/widgets/slider-ignore-scroll.cpp
+  src/view/widgets/pixmap-label.cpp
+  src/view/widgets/scene-list-widget-item.cpp
+  src/view/widgets/slider-ignore-scroll.cpp
   src/utils/widgets/source-tree.cpp
-  src/utils/widgets/stream-key-input.cpp
-  src/utils/widgets/switching-splitter.cpp
+  src/view/widgets/stream-key-input.cpp
+  src/view/widgets/switching-splitter.cpp
   src/utils/widgets/projector.cpp
   src/utils/widgets/qt-display.cpp
-  src/utils/widgets/visibility-checkbox.cpp
-  src/utils/color.hpp
-  src/utils/event-filter.hpp
+  src/view/widgets/visibility-checkbox.cpp
+  src/view/color.hpp
+  src/view/event-filter.hpp
   src/utils/icon.hpp
-  src/utils/widgets/accessible-alignment-cell.hpp
-  src/utils/widgets/accessible-alignment-selector.hpp
-  src/utils/widgets/alignment-selector.hpp
-  src/utils/widgets/double-slider.hpp
-  src/utils/widgets/focus-scroll-spinbox.hpp
+  src/view/widgets/accessible-alignment-cell.hpp
+  src/view/widgets/accessible-alignment-selector.hpp
+  src/view/widgets/alignment-selector.hpp
+  src/view/widgets/double-slider.hpp
+  src/view/widgets/focus-scroll-spinbox.hpp
   src/utils/widgets/hotkey-edit.hpp
-  src/utils/widgets/locked-checkbox.hpp
+  src/view/widgets/locked-checkbox.hpp
   src/utils/widgets/output-widget.hpp
-  src/utils/widgets/pixmap-label.hpp
-  src/utils/widgets/scene-list-widget-item.hpp
-  src/utils/widgets/slider-ignore-scroll.hpp
+  src/view/widgets/pixmap-label.hpp
+  src/view/widgets/scene-list-widget-item.hpp
+  src/view/widgets/slider-ignore-scroll.hpp
   src/utils/widgets/source-tree.hpp
-  src/utils/widgets/stream-key-input.hpp
-  src/utils/widgets/switching-splitter.hpp
+  src/view/widgets/stream-key-input.hpp
+  src/view/widgets/switching-splitter.hpp
   src/utils/widgets/projector.hpp
   src/utils/widgets/qt-display.hpp
-  src/utils/widgets/visibility-checkbox.hpp)
+  src/view/widgets/visibility-checkbox.hpp)
 
 if(BUILD_OUT_OF_TREE)
 	set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

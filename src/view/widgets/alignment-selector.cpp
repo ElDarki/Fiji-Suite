@@ -17,7 +17,6 @@
 
 #include "alignment-selector.hpp"
 
-#include <util/base.h>
 
 #include <QAccessible>
 #include <QMouseEvent>

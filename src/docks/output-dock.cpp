@@ -16,7 +16,7 @@
 #include <QScrollArea>
 #include <QToolBar>
 #include <QToolButton>
-#include <src/utils/color.hpp>
+#include "../view/color.hpp"
 #include <src/utils/icon.hpp>
 #include <util/config-file.h>
 #include <util/platform.h>

@@ -1,7 +1,7 @@
-#include "locked-checkbox.hpp"
+#include "../../view/widgets/locked-checkbox.hpp"
 #include "obs-module.h"
 #include "source-tree.hpp"
-#include "visibility-checkbox.hpp"
+#include "../../view/widgets/visibility-checkbox.hpp"
 #include <obs.h>
 #include <obs-frontend-api.h>
 #include <QAccessible>

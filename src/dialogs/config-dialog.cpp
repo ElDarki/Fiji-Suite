@@ -36,8 +36,8 @@
 #include <QUrl>
 #include <QSignalBlocker>
 #include <src/docks/canvas-dock.hpp>
-#include <src/utils/color.hpp>
-#include <src/utils/widgets/focus-scroll-spinbox.hpp>
+#include "../view/color.hpp"
+#include "../view/widgets/focus-scroll-spinbox.hpp"
 #include <sstream>
 #include <util/config-file.h>
 #include <util/dstr.h>
@@ -46,7 +46,7 @@
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif
-#include "name-dialog.hpp"
+#include "../view/name-dialog.hpp"
 
 extern bool isTwitchServer(QString outputServer);
 

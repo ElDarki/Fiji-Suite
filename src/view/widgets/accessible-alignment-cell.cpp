@@ -17,7 +17,6 @@
 
 #include "accessible-alignment-cell.hpp"
 
-//#include <OBSApp.hpp>
 
 using namespace std::string_view_literals;
 constexpr std::array indexToStrings = {

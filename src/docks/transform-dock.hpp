@@ -1,5 +1,5 @@
 #pragma once
-#include "../utils/widgets/alignment-selector.hpp"
+#include "../view/widgets/alignment-selector.hpp"
 #include <obs.hpp>
 #include <QDoubleSpinBox>
 #include <QComboBox>

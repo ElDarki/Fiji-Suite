@@ -6,7 +6,7 @@
 #include "../bridge/bot-link.hpp"
 #include "../decks/local-server.hpp"
 #include "fiji-events.hpp"
-#include "obs-websocket-api.h"
+#include <obs-websocket-api.h>
 #include <obs-frontend-api.h>
 #include <obs.hpp>
 #include <QDateTime>

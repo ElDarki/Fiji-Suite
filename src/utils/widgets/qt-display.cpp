@@ -22,7 +22,7 @@
 #include <qpa/qplatformnativeinterface.h>
 #endif
 #endif
-#include <src/utils/color.hpp>
+#include "../../view/color.hpp"
 
 class SurfaceEventFilter : public QObject {
 	OBSQTDisplay *display;

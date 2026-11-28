@@ -1,4 +1,4 @@
-#include "../dialogs/name-dialog.hpp"
+#include "../view/name-dialog.hpp"
 #include "canvas-dock.hpp"
 #include "scenes-dock.hpp"
 #include "sources-dock.hpp"
@@ -16,9 +16,9 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 #include <QWidgetAction>
-#include <src/utils/obs-websocket-api.h>
-#include <src/utils/widgets/focus-scroll-spinbox.hpp>
-#include <src/utils/widgets/scene-list-widget-item.hpp>
+#include <obs-websocket-api.h>
+#include "../view/widgets/focus-scroll-spinbox.hpp"
+#include "../view/widgets/scene-list-widget-item.hpp"
 
 void fiji_emit_event(const char *event, obs_data_t *data);
 bool fiji_events_wanted();

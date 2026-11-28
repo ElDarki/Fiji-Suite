@@ -17,10 +17,10 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QVBoxLayout>
-#include <src/utils/color.hpp>
-#include <src/utils/widgets/slider-ignore-scroll.hpp>
-#include <src/utils/widgets/double-slider.hpp>
-#include <src/utils/widgets/focus-scroll-spinbox.hpp>
+#include "../view/color.hpp"
+#include "../view/widgets/slider-ignore-scroll.hpp"
+#include "../view/widgets/double-slider.hpp"
+#include "../view/widgets/focus-scroll-spinbox.hpp"
 
 // The Filters dock follows the source shown here (fiji-suite.cpp); safe from any thread.
 void fiji_filters_show(OBSSource source);

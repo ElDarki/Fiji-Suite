@@ -1,4 +1,4 @@
-#include "../dialogs/name-dialog.hpp"
+#include "../view/name-dialog.hpp"
 #include "canvas-dock.hpp"
 #include "sources-dock.hpp"
 #include <obs-module.h>

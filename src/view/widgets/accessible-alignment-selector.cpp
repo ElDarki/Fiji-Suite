@@ -16,9 +16,8 @@
 ******************************************************************************/
 
 #include "accessible-alignment-selector.hpp"
-#include <obs-frontend-api.h>
+#include "../text.hpp"
 
-//#include <OBSApp.hpp>
 
 AccessibleAlignmentSelector::AccessibleAlignmentSelector(AlignmentSelector *widget_)
 	: QAccessibleWidget(widget_, QAccessible::Grouping)
@@ -86,7 +85,7 @@ QString AccessibleAlignmentSelector::text(QAccessible::Text textType) const
 	if (textType == QAccessible::Name) {
 		QString str = widget()->accessibleName();
 		if (str.isEmpty()) {
-			str = QString::fromUtf8(obs_frontend_get_locale_string("Accessible.Widget.Name.AlignmentSelector"));
+			str = fiji::view::obsText("Accessible.Widget.Name.AlignmentSelector");
 		}
 		return str;
 	}
@@ -123,5 +122,5 @@ QVariant AccessibleAlignmentSelector::value() const
 		}
 	}
 
-	return QString::fromUtf8(obs_frontend_get_locale_string("None"));
+	return fiji::view::obsText("None");
 }

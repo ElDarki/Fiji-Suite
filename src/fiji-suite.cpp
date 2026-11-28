@@ -2,7 +2,7 @@
 #include "decks/local-server.hpp"
 #include <QDesktopServices>
 #include <QUrl>
-#include "dialogs/name-dialog.hpp"
+#include "view/name-dialog.hpp"
 #include "docks/canvas-clone-dock.hpp"
 #include "docks/canvas-dock.hpp"
 #include "docks/multiview-dock.hpp"
@@ -42,6 +42,7 @@
 #include "state/output-states.hpp"
 #include "view/restart-notice.hpp"
 #include "view/update-offer.hpp"
+#include "view/text.hpp"
 #include "view/capture-dock.hpp"
 #include "view/live-scenes-dock.hpp"
 #include "view/transitions-dock.hpp"
@@ -49,7 +50,7 @@
 #include "view/stats-dock.hpp"
 #include "state/link-state.hpp"
 #include "utils/fiji-events.hpp"
-#include "utils/obs-websocket-api.h"
+#include <obs-websocket-api.h>
 #include "version.h"
 #include <obs-frontend-api.h>
 #include <obs.hpp>
@@ -1163,6 +1164,8 @@ extern "C" const struct obs_source_info component_info;
 
 bool obs_module_load(void)
 {
+	fiji::view::setTextSources([](const char *key) { return QString::fromUtf8(obs_module_text(key)); },
+				   [](const char *key) { return QString::fromUtf8(obs_frontend_get_locale_string(key)); });
 	blog(LOG_INFO, "[Fiji Suite] loaded version %s", PROJECT_VERSION);
 
 	obs_register_source(&component_info);

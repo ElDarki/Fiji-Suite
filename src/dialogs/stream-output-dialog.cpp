@@ -1,4 +1,4 @@
-#include "../utils/widgets/stream-key-input.hpp"
+#include "../view/widgets/stream-key-input.hpp"
 #include "obs-module.h"
 #include "stream-output-dialog.hpp"
 #include "util/platform.h"

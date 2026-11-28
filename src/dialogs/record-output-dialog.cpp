@@ -11,7 +11,7 @@
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QVBoxLayout>
-#include "../utils/widgets/focus-scroll-spinbox.hpp"
+#include "../view/widgets/focus-scroll-spinbox.hpp"
 
 RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames, bool backtrack_)
 	: QDialog(parent),

@@ -8,8 +8,8 @@
 #include <QLayout>
 #include <QMenu>
 #include <QScrollArea>
-#include <src/utils/color.hpp>
-#include <src/utils/widgets/switching-splitter.hpp>
+#include "../view/color.hpp"
+#include "../view/widgets/switching-splitter.hpp"
 
 std::list<CanvasCloneDock *> canvas_clone_docks;
 extern std::list<CanvasDock *> canvas_docks;

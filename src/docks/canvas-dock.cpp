@@ -1,8 +1,8 @@
-#include "../dialogs/name-dialog.hpp"
-#include "../utils/color.hpp"
+#include "../view/name-dialog.hpp"
+#include "../view/color.hpp"
 #include "../utils/icon.hpp"
-#include "../utils/widgets/focus-scroll-spinbox.hpp"
-#include "../utils/widgets/scene-list-widget-item.hpp"
+#include "../view/widgets/focus-scroll-spinbox.hpp"
+#include "../view/widgets/scene-list-widget-item.hpp"
 #include "../utils/widgets/source-tree.hpp"
 #include "canvas-dock.hpp"
 #include "sources-dock.hpp"
@@ -29,7 +29,7 @@
 #include <QToolBar>
 #include <QUrlQuery>
 #include <QWidgetAction>
-#include <src/utils/obs-websocket-api.h>
+#include <obs-websocket-api.h>
 #include <util/dstr.h>
 #include <util/platform.h>
 
