@@ -11,6 +11,7 @@ namespace fiji::obs {
 QIcon sceneIcon();
 QIcon groupIcon();
 QIcon imageIcon();
+QIcon defaultIcon();
 QIcon sourceTypeIcon(const QString &sourceType);
 
 } // namespace fiji::obs

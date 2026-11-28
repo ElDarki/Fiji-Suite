@@ -133,6 +133,11 @@ QIcon groupIcon()
 	return property("groupIcon");
 }
 
+QIcon defaultIcon()
+{
+	return property("defaultIcon");
+}
+
 QIcon imageIcon()
 {
 	return iconOf(OBS_ICON_TYPE_IMAGE, nullptr);

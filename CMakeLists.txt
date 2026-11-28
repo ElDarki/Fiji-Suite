@@ -92,16 +92,16 @@ target_sources(${PROJECT_NAME} PRIVATE
 target_sources(${PROJECT_NAME} PRIVATE)
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/dialogs/config-dialog.cpp
-  src/dialogs/config-dialog.hpp
-  src/dialogs/ffmpeg-output-dialog.cpp
-  src/dialogs/ffmpeg-output-dialog.hpp
+  src/view/config-dialog.cpp
+  src/view/config-dialog.hpp
+  src/view/ffmpeg-output-dialog.cpp
+  src/view/ffmpeg-output-dialog.hpp
   src/view/name-dialog.cpp
   src/view/name-dialog.hpp
-  src/dialogs/record-output-dialog.cpp
-  src/dialogs/record-output-dialog.hpp
-  src/dialogs/stream-output-dialog.cpp
-  src/dialogs/stream-output-dialog.hpp)
+  src/view/record-output-dialog.cpp
+  src/view/record-output-dialog.hpp
+  src/view/stream-output-dialog.cpp
+  src/view/stream-output-dialog.hpp)
 
 # The MVC + State layers (CLAUDE.md).
 set(FIJI_CORE_SOURCES
@@ -142,6 +142,9 @@ set(FIJI_CORE_SOURCES
   src/model/data.hpp
   src/model/display-fit.cpp
   src/model/display-fit.hpp
+  src/model/encoding.cpp
+  src/model/encoding.hpp
+  src/model/hotkeys.hpp
   src/model/captures.cpp
   src/model/captures.hpp
   src/model/live-scenes.cpp
@@ -219,6 +222,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/controller/transform-controller.hpp
   src/controller/outputs-controller.cpp
   src/controller/outputs-controller.hpp
+  src/controller/settings-controller.cpp
+  src/controller/settings-controller.hpp
   src/obs/property-session.cpp
   src/obs/property-session.hpp
   src/obs/scene-selection.cpp
@@ -233,6 +238,11 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/output-catalog.hpp
   src/obs/frontend-settings.cpp
   src/obs/frontend-settings.hpp
+  src/obs/settings-catalog.cpp
+  src/obs/settings-catalog.hpp
+  src/obs/ffmpeg-catalog.cpp
+  src/obs/obs-hotkeys.cpp
+  src/obs/obs-hotkeys.hpp
   src/obs/deck-server-settings.cpp
   src/obs/deck-server-settings.hpp
   src/obs/display.cpp
@@ -296,7 +306,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/alignment-selector.cpp
   src/view/widgets/double-slider.cpp
   src/view/widgets/focus-scroll-spinbox.cpp
-  src/utils/widgets/hotkey-edit.cpp
+  src/view/widgets/hotkey-edit.cpp
   src/view/widgets/locked-checkbox.cpp
   src/view/widgets/pixmap-label.cpp
   src/view/widgets/scene-list-widget-item.cpp
@@ -313,7 +323,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/alignment-selector.hpp
   src/view/widgets/double-slider.hpp
   src/view/widgets/focus-scroll-spinbox.hpp
-  src/utils/widgets/hotkey-edit.hpp
+  src/view/widgets/hotkey-edit.hpp
   src/view/widgets/locked-checkbox.hpp
   src/view/widgets/pixmap-label.hpp
   src/view/widgets/scene-list-widget-item.hpp

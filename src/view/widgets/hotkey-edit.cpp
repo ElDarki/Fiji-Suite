@@ -17,69 +17,32 @@
 
 #include "hotkey-edit.hpp"
 
-#include <util/dstr.hpp>
 #include <QPointer>
 #include <QStyle>
 #include <QAction>
 
-#include "obs-frontend-api.h"
-#include "obs-module.h"
+#include "../text.hpp"
 
-uint32_t TranslateQtKeyboardEventModifiers(Qt::KeyboardModifiers mods)
+namespace {
+fiji::model::HotkeyPort *port = nullptr;
+} // namespace
+
+void fiji::view::setHotkeyPort(model::HotkeyPort *p)
 {
-	int obsModifiers = INTERACT_NONE;
+	port = p;
+}
 
-	if (mods.testFlag(Qt::ShiftModifier))
-		obsModifiers |= INTERACT_SHIFT_KEY;
-	if (mods.testFlag(Qt::AltModifier))
-		obsModifiers |= INTERACT_ALT_KEY;
-#ifdef __APPLE__
-	// Mac: Meta = Control, Control = Command
-	if (mods.testFlag(Qt::ControlModifier))
-		obsModifiers |= INTERACT_COMMAND_KEY;
-	if (mods.testFlag(Qt::MetaModifier))
-		obsModifiers |= INTERACT_CONTROL_KEY;
-#else
-	// Handle windows key? Can a browser even trap that key?
-	if (mods.testFlag(Qt::ControlModifier))
-		obsModifiers |= INTERACT_CONTROL_KEY;
-	if (mods.testFlag(Qt::MetaModifier))
-		obsModifiers |= INTERACT_COMMAND_KEY;
-
-#endif
-
-	return obsModifiers;
+fiji::model::HotkeyPort *fiji::view::hotkeyPort()
+{
+	return port;
 }
 
 void OBSHotkeyEdit::keyPressEvent(QKeyEvent *event)
 {
-	if (event->isAutoRepeat())
+	if (event->isAutoRepeat() || !port) {
 		return;
-
-	obs_key_combination_t new_key;
-
-	switch (event->key()) {
-	case Qt::Key_Shift:
-	case Qt::Key_Control:
-	case Qt::Key_Alt:
-	case Qt::Key_Meta:
-		new_key.key = OBS_KEY_NONE;
-		break;
-
-#ifdef __APPLE__
-	case Qt::Key_CapsLock:
-		// kVK_CapsLock == 57
-		new_key.key = obs_key_from_virtual_key(57);
-		break;
-#endif
-
-	default:
-		new_key.key = obs_key_from_virtual_key(event->nativeVirtualKey());
 	}
-
-	new_key.modifiers = TranslateQtKeyboardEventModifiers(event->modifiers());
-
-	HandleNewKey(new_key);
+	HandleNewKey(port->fromKey(event->key(), event->nativeVirtualKey(), event->modifiers(), false));
 }
 
 QVariant OBSHotkeyEdit::inputMethodQuery(Qt::InputMethodQuery query) const
@@ -94,77 +57,23 @@ QVariant OBSHotkeyEdit::inputMethodQuery(Qt::InputMethodQuery query) const
 #ifdef __APPLE__
 void OBSHotkeyEdit::keyReleaseEvent(QKeyEvent *event)
 {
-	if (event->isAutoRepeat())
+	if (event->isAutoRepeat() || !port) {
 		return;
-
-	if (event->key() != Qt::Key_CapsLock)
-		return;
-
-	obs_key_combination_t new_key;
-
-	// kVK_CapsLock == 57
-	new_key.key = obs_key_from_virtual_key(57);
-	new_key.modifiers = TranslateQtKeyboardEventModifiers(event->modifiers());
-
-	HandleNewKey(new_key);
+	}
+	HandleNewKey(port->fromKey(event->key(), event->nativeVirtualKey(), event->modifiers(), true));
 }
 #endif
 
 void OBSHotkeyEdit::mousePressEvent(QMouseEvent *event)
 {
-	obs_key_combination_t new_key;
-
-	switch (event->button()) {
-	case Qt::NoButton:
-	case Qt::LeftButton:
-	case Qt::RightButton:
-	case Qt::AllButtons:
-	case Qt::MouseButtonMask:
-		return;
-
-	case Qt::MiddleButton:
-		new_key.key = OBS_KEY_MOUSE3;
-		break;
-
-#define MAP_BUTTON(i, j)                        \
-	case Qt::ExtraButton##i:                \
-		new_key.key = OBS_KEY_MOUSE##j; \
-		break;
-		MAP_BUTTON(1, 4)
-		MAP_BUTTON(2, 5)
-		MAP_BUTTON(3, 6)
-		MAP_BUTTON(4, 7)
-		MAP_BUTTON(5, 8)
-		MAP_BUTTON(6, 9)
-		MAP_BUTTON(7, 10)
-		MAP_BUTTON(8, 11)
-		MAP_BUTTON(9, 12)
-		MAP_BUTTON(10, 13)
-		MAP_BUTTON(11, 14)
-		MAP_BUTTON(12, 15)
-		MAP_BUTTON(13, 16)
-		MAP_BUTTON(14, 17)
-		MAP_BUTTON(15, 18)
-		MAP_BUTTON(16, 19)
-		MAP_BUTTON(17, 20)
-		MAP_BUTTON(18, 21)
-		MAP_BUTTON(19, 22)
-		MAP_BUTTON(20, 23)
-		MAP_BUTTON(21, 24)
-		MAP_BUTTON(22, 25)
-		MAP_BUTTON(23, 26)
-		MAP_BUTTON(24, 27)
-#undef MAP_BUTTON
+	if (port) {
+		HandleNewKey(port->fromMouse(event->button(), event->modifiers()));
 	}
-
-	new_key.modifiers = TranslateQtKeyboardEventModifiers(event->modifiers());
-
-	HandleNewKey(new_key);
 }
 
-void OBSHotkeyEdit::HandleNewKey(obs_key_combination_t new_key)
+void OBSHotkeyEdit::HandleNewKey(fiji::model::KeyCombo new_key)
 {
-	if (new_key == key || obs_key_combination_is_empty(new_key))
+	if (new_key == key || (new_key).isEmpty())
 		return;
 
 	key = new_key;
@@ -177,10 +86,7 @@ void OBSHotkeyEdit::HandleNewKey(obs_key_combination_t new_key)
 
 void OBSHotkeyEdit::RenderKey()
 {
-	DStr str;
-	obs_key_combination_to_str(key, str);
-
-	setText(QString::fromUtf8(str->array));
+	setText(port ? port->text(key) : QString());
 }
 
 void OBSHotkeyEdit::ResetKey()
@@ -195,7 +101,7 @@ void OBSHotkeyEdit::ResetKey()
 
 void OBSHotkeyEdit::ClearKey()
 {
-	key = {0, OBS_KEY_NONE};
+	key = fiji::model::KeyCombo{};
 
 	changed = true;
 	emit KeyChanged(key);
@@ -213,18 +119,15 @@ void OBSHotkeyEdit::UpdateDuplicationState()
 
 void OBSHotkeyEdit::InitSignalHandler()
 {
-	layoutChanged = {obs_get_signal_handler(), "hotkey_layout_change",
-			 [](void *this_, calldata_t *) {
-				 auto edit = static_cast<OBSHotkeyEdit *>(this_);
-				 QMetaObject::invokeMethod(edit, "ReloadKeyLayout");
-			 },
-			 this};
+	if (port) {
+		connect(port, &fiji::model::HotkeyPort::layoutChanged, this, &OBSHotkeyEdit::ReloadKeyLayout);
+	}
 }
 
 void OBSHotkeyEdit::CreateDupeIcon()
 {
 	dupeIcon = addAction(QIcon::fromTheme("obs", QIcon(":/res/images/warning.svg")), ActionPosition::TrailingPosition);
-	dupeIcon->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Hotkeys.DuplicateWarning")));
+	dupeIcon->setToolTip(fiji::view::obsText("Basic.Settings.Hotkeys.DuplicateWarning"));
 	QObject::connect(dupeIcon, &QAction::triggered, [=] { emit SearchKey(key); });
 	dupeIcon->setVisible(false);
 }
@@ -234,10 +137,10 @@ void OBSHotkeyEdit::ReloadKeyLayout()
 	RenderKey();
 }
 
-void OBSHotkeyWidget::SetKeyCombinations(const std::vector<obs_key_combination_t> &combos)
+void OBSHotkeyWidget::SetKeyCombinations(const std::vector<fiji::model::KeyCombo> &combos)
 {
 	if (combos.empty())
-		AddEdit({0, OBS_KEY_NONE});
+		AddEdit(fiji::model::KeyCombo{});
 
 	for (auto combo : combos)
 		AddEdit(combo);
@@ -261,38 +164,33 @@ void OBSHotkeyWidget::Apply()
 		revertButton->setEnabled(false);
 }
 
-void OBSHotkeyWidget::GetCombinations(std::vector<obs_key_combination_t> &combinations) const
+void OBSHotkeyWidget::GetCombinations(std::vector<fiji::model::KeyCombo> &combinations) const
 {
 	combinations.clear();
 	for (auto &edit : edits)
-		if (!obs_key_combination_is_empty(edit->key))
+		if (!(edit->key).isEmpty())
 			combinations.emplace_back(edit->key);
 }
 
 void OBSHotkeyWidget::Save()
 {
-	std::vector<obs_key_combination_t> combinations;
+	std::vector<fiji::model::KeyCombo> combinations;
 	Save(combinations);
 }
 
-void OBSHotkeyWidget::Save(std::vector<obs_key_combination_t> &combinations)
+void OBSHotkeyWidget::Save(std::vector<fiji::model::KeyCombo> &combinations)
 {
 	GetCombinations(combinations);
 	Apply();
 
-	auto AtomicUpdate = [&]() {
-		ignoreChangedBindings = true;
-
-		obs_hotkey_load_bindings(id, combinations.data(), combinations.size());
-
-		ignoreChangedBindings = false;
-	};
-	using AtomicUpdate_t = decltype(&AtomicUpdate);
-
-	obs_hotkey_update_atomic([](void *d) { (*static_cast<AtomicUpdate_t>(d))(); }, static_cast<void *>(&AtomicUpdate));
+	ignoreChangedBindings = true;
+	if (port) {
+		port->setBindings(id, QList<fiji::model::KeyCombo>(combinations.begin(), combinations.end()));
+	}
+	ignoreChangedBindings = false;
 }
 
-void OBSHotkeyWidget::AddEdit(obs_key_combination combo, int idx)
+void OBSHotkeyWidget::AddEdit(fiji::model::KeyCombo combo, int idx)
 {
 	auto edit = new OBSHotkeyEdit(parentWidget(), combo);
 	edit->setToolTip(toolTip);
@@ -300,29 +198,29 @@ void OBSHotkeyWidget::AddEdit(obs_key_combination combo, int idx)
 	auto revert = new QPushButton;
 	revert->setProperty("themeID", "revertIcon");
 	revert->setProperty("class", "icon-revert");
-	revert->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("Revert")));
+	revert->setToolTip(fiji::view::obsText("Revert"));
 	revert->setEnabled(false);
 
 	auto clear = new QPushButton;
 	clear->setProperty("themeID", "clearIconSmall");
 	clear->setProperty("class", "icon-trash");
-	clear->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("Clear")));
-	clear->setEnabled(!obs_key_combination_is_empty(combo));
+	clear->setToolTip(fiji::view::obsText("Clear"));
+	clear->setEnabled(!(combo).isEmpty());
 
-	QObject::connect(edit, &OBSHotkeyEdit::KeyChanged, [=](obs_key_combination_t new_combo) {
-		clear->setEnabled(!obs_key_combination_is_empty(new_combo));
+	QObject::connect(edit, &OBSHotkeyEdit::KeyChanged, [=](fiji::model::KeyCombo new_combo) {
+		clear->setEnabled(!(new_combo).isEmpty());
 		revert->setEnabled(edit->original != new_combo);
 	});
 
 	auto add = new QPushButton;
 	add->setProperty("themeID", "addIconSmall");
 	add->setProperty("class", "icon-plus");
-	add->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("Add")));
+	add->setToolTip(fiji::view::obsText("Add"));
 
 	auto remove = new QPushButton;
 	remove->setProperty("themeID", "removeIconSmall");
 	remove->setProperty("class", "icon-minus");
-	remove->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("Remove")));
+	remove->setToolTip(fiji::view::obsText("Remove"));
 	remove->setEnabled(removeButtons.size() > 0);
 
 	auto CurrentIndex = [&, remove] {
@@ -330,7 +228,7 @@ void OBSHotkeyWidget::AddEdit(obs_key_combination combo, int idx)
 		return std::distance(begin(removeButtons), res);
 	};
 
-	QObject::connect(add, &QPushButton::clicked, [&, CurrentIndex] { AddEdit({0, OBS_KEY_NONE}, (int)CurrentIndex() + 1); });
+	QObject::connect(add, &QPushButton::clicked, [&, CurrentIndex] { AddEdit(fiji::model::KeyCombo{}, (int)CurrentIndex() + 1); });
 
 	QObject::connect(remove, &QPushButton::clicked, [&, CurrentIndex] { RemoveEdit(CurrentIndex()); });
 
@@ -360,14 +258,14 @@ void OBSHotkeyWidget::AddEdit(obs_key_combination combo, int idx)
 	QObject::connect(revert, &QPushButton::clicked, edit, &OBSHotkeyEdit::ResetKey);
 	QObject::connect(clear, &QPushButton::clicked, edit, &OBSHotkeyEdit::ClearKey);
 
-	QObject::connect(edit, &OBSHotkeyEdit::KeyChanged, [&](obs_key_combination) { emit KeyChanged(); });
-	QObject::connect(edit, &OBSHotkeyEdit::SearchKey, [=](obs_key_combination c) { emit SearchKey(c); });
+	QObject::connect(edit, &OBSHotkeyEdit::KeyChanged, [&](fiji::model::KeyCombo) { emit KeyChanged(); });
+	QObject::connect(edit, &OBSHotkeyEdit::SearchKey, [=](fiji::model::KeyCombo c) { emit SearchKey(c); });
 }
 
 void OBSHotkeyWidget::RemoveEdit(size_t idx, bool signal)
 {
 	auto &edit = *(begin(edits) + idx);
-	if (!obs_key_combination_is_empty(edit->original) && signal) {
+	if (!(edit->original).isEmpty() && signal) {
 		changed = true;
 	}
 
@@ -389,36 +287,17 @@ void OBSHotkeyWidget::RemoveEdit(size_t idx, bool signal)
 	emit KeyChanged();
 }
 
-void OBSHotkeyWidget::BindingsChanged(void *data, calldata_t *param)
-{
-	auto widget = static_cast<OBSHotkeyWidget *>(data);
-	auto key = static_cast<obs_hotkey_t *>(calldata_ptr(param, "key"));
-
-	QMetaObject::invokeMethod(widget, "HandleChangedBindings", Q_ARG(obs_hotkey_id, obs_hotkey_get_id(key)));
-}
-
-void OBSHotkeyWidget::HandleChangedBindings(obs_hotkey_id id_)
+void OBSHotkeyWidget::HandleChangedBindings(size_t id_)
 {
 	if (ignoreChangedBindings || id != id_)
 		return;
 
-	std::vector<obs_key_combination_t> bindings;
-	auto LoadBindings = [&](obs_hotkey_binding_t *binding) {
-		if (obs_hotkey_binding_get_hotkey_id(binding) != id)
-			return;
-
-		auto get_combo = obs_hotkey_binding_get_key_combination;
-		bindings.push_back(get_combo(binding));
-	};
-	using LoadBindings_t = decltype(&LoadBindings);
-
-	obs_enum_hotkey_bindings(
-		[](void *param, size_t, obs_hotkey_binding_t *binding) {
-			auto LoadBindingsFunc = *static_cast<LoadBindings_t>(param);
-			LoadBindingsFunc(binding);
-			return true;
-		},
-		static_cast<void *>(&LoadBindings));
+	std::vector<fiji::model::KeyCombo> bindings;
+	if (port) {
+		for (const auto &c : port->bindings(id)) {
+			bindings.push_back(c);
+		}
+	}
 
 	while (edits.size() > 0)
 		RemoveEdit(edits.size() - 1, false);

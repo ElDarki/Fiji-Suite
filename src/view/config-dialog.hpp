@@ -5,7 +5,6 @@
 #include <QDialog>
 #include <QMainWindow>
 #include <QTextEdit>
-#include <obs-frontend-api.h>
 #include <QGroupBox>
 #include <QListWidget>
 #include <QSpinBox>
@@ -15,7 +14,16 @@
 #include <QIcon>
 #include <QString>
 #include <QToolButton>
-#include <src/utils/widgets/hotkey-edit.hpp>
+#include "widgets/hotkey-edit.hpp"
+#include "../controller/settings-controller.hpp"
+#include "../model/data.hpp"
+
+#include <map>
+#include <vector>
+
+// VIEW layer: the plugin's settings dialog (General, Canvas, Output, Help). It edits a copy of the profile as
+// model::Data; the app writes it back when the dialog is accepted. Everything it needs from OBS comes through the
+// settings controller. It keeps OBS's class name so OBS's themes give it OBS's settings icons.
 
 class OBSBasicSettings : public QDialog {
 	Q_OBJECT
@@ -45,25 +53,25 @@ private:
 	QIcon GetHelpIcon() const;
 	QIcon GetCanvasIcon() const;
 
-	void AddCanvas(QFormLayout *canvasLayout, obs_data_t *settings, obs_data_array_t *canvas);
+	void AddCanvas(QFormLayout *canvasLayout, fiji::model::Data settings, fiji::model::DataArray canvas);
 	void AddUnmanagedCanvas(const std::string name);
-	void AddOutput(QFormLayout *outputsLayout, obs_data_t *settings, obs_data_array_t *outputs, bool isNew = false);
-	void AddVideoEncoderPage(QTabWidget *tabWidget, obs_data_t *output_settings, obs_data_array_t *outputs,
+	void AddOutput(QFormLayout *outputsLayout, fiji::model::Data settings, fiji::model::DataArray outputs, bool isNew = false);
+	void AddVideoEncoderPage(QTabWidget *tabWidget, fiji::model::Data output_settings, fiji::model::DataArray outputs,
 				 QComboBox *canvasCombo, int idx);
-	void AddProperty(obs_properties_t *properties, obs_property_t *property, obs_data_t *settings, QFormLayout *layout);
-	void RefreshProperties(obs_properties_t *properties, QFormLayout *layout);
 	void AddCanvas();
 
-	void LoadOutputLayout(obs_data_t *settings, QFormLayout *outputLayout, obs_data_array_t *outputs,
+	void LoadOutputLayout(fiji::model::Data settings, QFormLayout *outputLayout, fiji::model::DataArray outputs,
 			      QToolButton *streaming_title, bool isNew);
-	bool UpdateVideoEncoderIndexCombo(QComboBox *videoEncoderIndex, obs_data_t *settings, obs_data_array_t *outputs);
+	bool UpdateVideoEncoderIndexCombo(QComboBox *videoEncoderIndex, fiji::model::Data settings, fiji::model::DataArray outputs);
 
-	obs_data_t *main_settings = nullptr;
-	obs_data_array_t *extra_outputs = nullptr;
+	fiji::model::Data main_settings = fiji::model::Data::null();
+	fiji::model::DataArray extra_outputs = fiji::model::DataArray::null();
 
-	std::map<obs_property_t *, QWidget *> encoder_property_widgets;
-	std::map<QWidget *, obs_properties_t *> video_encoder_properties;
-	std::map<QWidget *, obs_properties_t *> audio_encoder_properties;
+	fiji::controller::SettingsController &settings_;
+	std::map<QWidget *, fiji::controller::EncoderFormController *> video_encoder_forms;
+	std::map<QWidget *, fiji::controller::EncoderFormController *> audio_encoder_forms;
+	void AddEncoderForm(std::map<QWidget *, fiji::controller::EncoderFormController *> &forms, QWidget *key,
+			    const QString &encoder, fiji::model::Data encoderSettings, QFormLayout *layout);
 
 	std::vector<std::pair<QComboBox *, QString>> sourceCombos;
 
@@ -89,8 +97,8 @@ private:
 	void AddFfmpeg();
 	void LoadSourceCombos();
 
-	obs_hotkey_t *GetHotkeyByName(const char *name);
-	std::vector<obs_key_combination_t> GetCombosForHotkey(obs_hotkey_id hotkey);
+	size_t GetHotkeyByName(const char *name);
+	std::vector<fiji::model::KeyCombo> GetCombosForHotkey(size_t hotkey);
 
 private slots:
 	void SetGeneralIcon(const QIcon &icon);
@@ -106,10 +114,10 @@ private slots:
 	void SetCanvasIcon(const QIcon &icon);
 
 public:
-	OBSBasicSettings(QMainWindow *parent = nullptr);
+	explicit OBSBasicSettings(fiji::controller::SettingsController &settings, QMainWindow *parent = nullptr);
 	~OBSBasicSettings();
 
-	void LoadSettings(obs_data_t *settings);
+	void LoadSettings(fiji::model::Data settings);
 	void ShowTab(int i);
 	void SetCreateType(const char *create_type);
 	void SaveHotkeys();

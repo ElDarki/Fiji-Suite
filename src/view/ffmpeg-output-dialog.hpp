@@ -1,10 +1,22 @@
 #pragma once
+#include "../model/data.hpp"
+#include "../model/encoding.hpp"
+
 #include <QDialog>
-#include <obs.h>
+#include <QList>
+#include <string>
+
+class QPushButton;
+
+namespace fiji::controller {
+class SettingsController;
+}
 
 class FfmpegOutputDialog : public QDialog {
 	Q_OBJECT
 private:
+	fiji::controller::SettingsController &catalog_;
+	QList<fiji::model::FfmpegFormat> formats_;
 	QStringList otherNames;
 	QString outputName;
 	bool saveFile;
@@ -35,7 +47,8 @@ private:
 	void validateOutputs(QPushButton *confirmButton);
 
 public:
-	FfmpegOutputDialog(QDialog *parent, QStringList otherNames, obs_data_t* settings = nullptr);
+	FfmpegOutputDialog(QDialog *parent, fiji::controller::SettingsController &catalog, QStringList otherNames,
+			   fiji::model::Data settings = fiji::model::Data::null());
 
-	void SaveSettings(obs_data_t *settings);
+	void SaveSettings(fiji::model::Data settings);
 };

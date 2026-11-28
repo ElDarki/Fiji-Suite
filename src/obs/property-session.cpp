@@ -152,6 +152,21 @@ void visibilityNow(obs_properties_t *properties, QHash<QString, bool> &out)
 
 } // namespace
 
+// For the encoder forms (settings-catalog.cpp): a properties list as a form, and its fields' visibility now.
+model::PropertyForm buildForm(obs_properties_t *properties, obs_data_t *settings)
+{
+	model::PropertyForm form;
+	form.hasSource = true;
+	form.darkTheme = obs_frontend_is_theme_dark();
+	form.fields = fieldsOf(properties, settings);
+	return form;
+}
+
+void visibilityOf(obs_properties_t *properties, QHash<QString, bool> &out)
+{
+	visibilityNow(properties, out);
+}
+
 PropertySession::PropertySession(QObject *parent) : QObject(parent) {}
 
 PropertySession::~PropertySession()

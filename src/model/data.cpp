@@ -85,31 +85,31 @@ DataArray Data::getArray(const QString &key) const
 	return v.userType() == qMetaTypeId<DataArray>() ? v.value<DataArray>() : DataArray::null();
 }
 
-void Data::setString(const QString &key, const QString &v)
+void Data::setString(const QString &key, const QString &v) const
 {
 	node_->values.insert(key, v);
 	node_->touch(key);
 }
 
-void Data::setInt(const QString &key, long long v)
+void Data::setInt(const QString &key, long long v) const
 {
 	node_->values.insert(key, QVariant::fromValue(v));
 	node_->touch(key);
 }
 
-void Data::setDouble(const QString &key, double v)
+void Data::setDouble(const QString &key, double v) const
 {
 	node_->values.insert(key, v);
 	node_->touch(key);
 }
 
-void Data::setBool(const QString &key, bool v)
+void Data::setBool(const QString &key, bool v) const
 {
 	node_->values.insert(key, v);
 	node_->touch(key);
 }
 
-void Data::setObj(const QString &key, const Data &v)
+void Data::setObj(const QString &key, const Data &v) const
 {
 	if (v.isNull()) {
 		erase(key);
@@ -119,7 +119,7 @@ void Data::setObj(const QString &key, const Data &v)
 	node_->touch(key);
 }
 
-void Data::setArray(const QString &key, const DataArray &v)
+void Data::setArray(const QString &key, const DataArray &v) const
 {
 	if (v.isNull()) {
 		erase(key);
@@ -129,22 +129,22 @@ void Data::setArray(const QString &key, const DataArray &v)
 	node_->touch(key);
 }
 
-void Data::setDefaultString(const QString &key, const QString &v)
+void Data::setDefaultString(const QString &key, const QString &v) const
 {
 	node_->defaults.insert(key, v);
 }
 
-void Data::setDefaultInt(const QString &key, long long v)
+void Data::setDefaultInt(const QString &key, long long v) const
 {
 	node_->defaults.insert(key, QVariant::fromValue(v));
 }
 
-void Data::setDefaultDouble(const QString &key, double v)
+void Data::setDefaultDouble(const QString &key, double v) const
 {
 	node_->defaults.insert(key, v);
 }
 
-void Data::setDefaultBool(const QString &key, bool v)
+void Data::setDefaultBool(const QString &key, bool v) const
 {
 	node_->defaults.insert(key, v);
 }
@@ -154,7 +154,7 @@ bool Data::hasUserValue(const QString &key) const
 	return node_ && node_->values.contains(key);
 }
 
-void Data::erase(const QString &key)
+void Data::erase(const QString &key) const
 {
 	if (node_) {
 		node_->values.remove(key);
@@ -175,7 +175,7 @@ QVariant deepCopy(const QVariant &v)
 }
 } // namespace
 
-void Data::apply(const Data &other)
+void Data::apply(const Data &other) const
 {
 	if (!node_ || !other.node_) {
 		return;
@@ -258,17 +258,17 @@ Data DataArray::item(int index) const
 	return node_ && index >= 0 && index < node_->items.size() ? node_->items.at(index) : Data::null();
 }
 
-void DataArray::append(const Data &item)
+void DataArray::append(const Data &item) const
 {
 	node_->items.append(item);
 }
 
-void DataArray::insert(int index, const Data &item)
+void DataArray::insert(int index, const Data &item) const
 {
 	node_->items.insert(qBound(0, index, int(node_->items.size())), item);
 }
 
-void DataArray::erase(int index)
+void DataArray::erase(int index) const
 {
 	if (node_ && index >= 0 && index < node_->items.size()) {
 		node_->items.removeAt(index);

@@ -10,13 +10,14 @@
 
 namespace fiji::view {
 
-enum class ObsIcon { Scene, Group, Image, SourceType };
+enum class ObsIcon { Scene, Group, Image, SourceType, Default };
 using IconSource = std::function<QIcon(ObsIcon kind, const QString &sourceType)>;
 void setIconSource(IconSource source);
 
 QIcon sceneIcon();
 QIcon groupIcon();
 QIcon imageIcon();
+QIcon defaultIcon(); // OBS's icon for things without one of their own
 QIcon sourceTypeIcon(const QString &sourceType); // OBS's icon for a source type ("image_source", "browser_source", ...)
 
 QIcon twoStateIcon(const QString &fileOn, const QString &fileOff);

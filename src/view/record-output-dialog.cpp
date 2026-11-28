@@ -1,6 +1,5 @@
 #include "record-output-dialog.hpp"
-#include <obs-frontend-api.h>
-#include <obs-module.h>
+#include "text.hpp"
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCompleter>
@@ -11,7 +10,7 @@
 #include <QRegularExpression>
 #include <QSpinBox>
 #include <QVBoxLayout>
-#include "../view/widgets/focus-scroll-spinbox.hpp"
+#include "widgets/focus-scroll-spinbox.hpp"
 
 RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames, bool backtrack_)
 	: QDialog(parent),
@@ -19,7 +18,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	  backtrack(backtrack_)
 {
 
-	setWindowTitle(QString::fromUtf8(obs_module_text(backtrack ? "NewBacktrackOutputWindowTitle" : "NewRecordOutputWindowTitle")));
+	setWindowTitle(fiji::view::moduleText(backtrack ? "NewBacktrackOutputWindowTitle" : "NewRecordOutputWindowTitle"));
 
 	auto pageLayout = new QVBoxLayout;
 	setModal(true);
@@ -27,7 +26,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	setMinimumSize(650, 400);
 
 	auto confirmButton =
-		new QPushButton(QString::fromUtf8(obs_module_text(backtrack ? "CreateBacktrackOutput" : "CreateRecordOutput")));
+		new QPushButton(fiji::view::moduleText(backtrack ? "CreateBacktrackOutput" : "CreateRecordOutput"));
 	confirmButton->setEnabled(false);
 
 	auto formLayout = new QFormLayout;
@@ -41,7 +40,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	connect(nameField, &QLineEdit::textEdited, [this, nameField, confirmButton, filenameFormatEdit] {
 		auto oldName = outputName;
 		outputName = nameField->text();
-		auto spec = QString::fromUtf8(obs_frontend_get_locale_string("FilenameFormatting.completer"))
+		auto spec = fiji::view::obsText("FilenameFormatting.completer")
 				    .split(QRegularExpression("\n"))
 				    .first();
 		if (filenameFormat.isEmpty() || filenameFormat == spec || filenameFormat == spec + " " + oldName) {
@@ -50,19 +49,19 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 		}
 		validateOutputs(confirmButton);
 	});
-	nameField->setText(QString::fromUtf8(obs_module_text(backtrack ? "BacktrackOutput" : "RecordOutput")));
+	nameField->setText(fiji::view::moduleText(backtrack ? "BacktrackOutput" : "RecordOutput"));
 	outputName = nameField->text();
-	formLayout->addRow(QString::fromUtf8(obs_module_text("OutputName")), nameField);
+	formLayout->addRow(fiji::view::moduleText("OutputName"), nameField);
 
 	QLayout *recordPathLayout = new QHBoxLayout();
 	auto recordPathEdit = new QLineEdit();
 	recordPathEdit->setReadOnly(true);
 
-	auto recordPathbutton = new QPushButton(QString::fromUtf8(obs_frontend_get_locale_string("Browse")));
+	auto recordPathbutton = new QPushButton(fiji::view::obsText("Browse"));
 	recordPathbutton->setProperty("themeID", "settingsButtons");
 	connect(recordPathbutton, &QPushButton::clicked, [this, recordPathEdit, confirmButton] {
 		const QString dir = QFileDialog::getExistingDirectory(
-			this, QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Simple.SavePath")),
+			this, fiji::view::obsText("Basic.Settings.Output.Simple.SavePath"),
 			recordPathEdit->text(), QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
 		if (dir.isEmpty())
 			return;
@@ -74,17 +73,17 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	recordPathLayout->addWidget(recordPathEdit);
 	recordPathLayout->addWidget(recordPathbutton);
 
-	formLayout->addRow(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Simple.SavePath")),
+	formLayout->addRow(fiji::view::obsText("Basic.Settings.Output.Simple.SavePath"),
 			   recordPathLayout);
 
 	QStringList specList =
-		QString::fromUtf8(obs_frontend_get_locale_string("FilenameFormatting.completer")).split(QRegularExpression("\n"));
+		fiji::view::obsText("FilenameFormatting.completer").split(QRegularExpression("\n"));
 	filenameFormatEdit->setText(specList.first() + " " + outputName);
 	QCompleter *specCompleter = new QCompleter(specList);
 	specCompleter->setCaseSensitivity(Qt::CaseSensitive);
 	specCompleter->setFilterMode(Qt::MatchContains);
 	filenameFormatEdit->setCompleter(specCompleter);
-	filenameFormatEdit->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("FilenameFormatting.TT")));
+	filenameFormatEdit->setToolTip(fiji::view::obsText("FilenameFormatting.TT"));
 
 	connect(filenameFormatEdit, &QLineEdit::textEdited, [this, filenameFormatEdit, confirmButton](const QString &text) {
 		QString safeStr = text;
@@ -103,7 +102,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	});
 	filenameFormat = specList.first();
 
-	formLayout->addRow(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Adv.Recording.Filename")),
+	formLayout->addRow(fiji::view::obsText("Basic.Settings.Output.Adv.Recording.Filename"),
 			   filenameFormatEdit);
 
 	auto fileFormatCombo = new QComboBox;
@@ -122,7 +121,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	});
 	fileFormatCombo->setCurrentText(QString::fromUtf8("hybrid_mp4"));
 
-	formLayout->addRow(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Format")), fileFormatCombo);
+	formLayout->addRow(fiji::view::obsText("Basic.Settings.Output.Format"), fileFormatCombo);
 
 	auto maxTime = new FocusScrollSpinBox();
 	maxTime->setMinimum(0);
@@ -140,7 +139,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 
 	if (!backtrack) {
 		auto enableSplitFile =
-			new QCheckBox(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.EnableSplitFile")));
+			new QCheckBox(fiji::view::obsText("Basic.Settings.Output.EnableSplitFile"));
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
 		connect(enableSplitFile, &QCheckBox::checkStateChanged, [this, maxTime, maxSize, enableSplitFile] {
 #else
@@ -161,13 +160,13 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QStringList _otherNames,
 	}
 
 	formLayout->addRow(
-		QString::fromUtf8(obs_frontend_get_locale_string(backtrack ? "Basic.Settings.Output.ReplayBuffer.SecondsMax"
-									   : "Basic.Settings.Output.SplitFile.Time")),
+		fiji::view::obsText(backtrack ? "Basic.Settings.Output.ReplayBuffer.SecondsMax"
+									   : "Basic.Settings.Output.SplitFile.Time"),
 		maxTime);
 
 	formLayout->addRow(
-		QString::fromUtf8(obs_frontend_get_locale_string(backtrack ? "Basic.Settings.Output.ReplayBuffer.MegabytesMax"
-									   : "Basic.Settings.Output.SplitFile.Size")),
+		fiji::view::obsText(backtrack ? "Basic.Settings.Output.ReplayBuffer.MegabytesMax"
+									   : "Basic.Settings.Output.SplitFile.Size"),
 		maxSize);
 
 	auto controlsLayout = new QHBoxLayout;
@@ -196,7 +195,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 	maxSize = max_size;
 	maxTime = max_time;
 
-	setWindowTitle(obs_module_text(backtrack ? "EditBacktrackOutputWindowTitle" : "EditRecordOutputWindowTitle"));
+	setWindowTitle(fiji::view::moduleText(backtrack ? "EditBacktrackOutputWindowTitle" : "EditRecordOutputWindowTitle"));
 
 	auto pageLayout = new QVBoxLayout;
 	setModal(true);
@@ -204,7 +203,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 	setMinimumSize(650, 400);
 
 	auto confirmButton =
-		new QPushButton(QString::fromUtf8(obs_module_text(backtrack ? "SaveBacktrackOutput" : "SaveRecordOutput")));
+		new QPushButton(fiji::view::moduleText(backtrack ? "SaveBacktrackOutput" : "SaveRecordOutput"));
 	confirmButton->setEnabled(false);
 
 	auto formLayout = new QFormLayout;
@@ -219,7 +218,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 	connect(nameField, &QLineEdit::textEdited, [this, nameField, filenameFormatEdit, confirmButton] {
 		auto oldName = outputName;
 		outputName = nameField->text();
-		auto spec = QString::fromUtf8(obs_frontend_get_locale_string("FilenameFormatting.completer"))
+		auto spec = fiji::view::obsText("FilenameFormatting.completer")
 				    .split(QRegularExpression("\n"))
 				    .first();
 		if (filenameFormat.isEmpty() || filenameFormat == spec || filenameFormat == spec + " " + oldName) {
@@ -228,18 +227,18 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 		}
 		validateOutputs(confirmButton);
 	});
-	formLayout->addRow(QString::fromUtf8(obs_module_text("OutputName")), nameField);
+	formLayout->addRow(fiji::view::moduleText("OutputName"), nameField);
 
 	QLayout *recordPathLayout = new QHBoxLayout();
 	auto recordPathEdit = new QLineEdit();
 	recordPathEdit->setReadOnly(true);
 	recordPathEdit->setText(recordPath);
 
-	auto recordPathbutton = new QPushButton(QString::fromUtf8(obs_frontend_get_locale_string("Browse")));
+	auto recordPathbutton = new QPushButton(fiji::view::obsText("Browse"));
 	recordPathbutton->setProperty("themeID", "settingsButtons");
 	connect(recordPathbutton, &QPushButton::clicked, [this, recordPathEdit, confirmButton] {
 		const QString dir = QFileDialog::getExistingDirectory(
-			this, QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Simple.SavePath")),
+			this, fiji::view::obsText("Basic.Settings.Output.Simple.SavePath"),
 			recordPathEdit->text(), QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
 		if (dir.isEmpty())
 			return;
@@ -251,11 +250,11 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 	recordPathLayout->addWidget(recordPathEdit);
 	recordPathLayout->addWidget(recordPathbutton);
 
-	formLayout->addRow(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Simple.SavePath")),
+	formLayout->addRow(fiji::view::obsText("Basic.Settings.Output.Simple.SavePath"),
 			   recordPathLayout);
 
 	QStringList specList =
-		QString::fromUtf8(obs_frontend_get_locale_string("FilenameFormatting.completer")).split(QRegularExpression("\n"));
+		fiji::view::obsText("FilenameFormatting.completer").split(QRegularExpression("\n"));
 	if (filenameFormat.isEmpty())
 		fileFormat = specList.first() + " " + outputName;
 
@@ -265,7 +264,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 	specCompleter->setCaseSensitivity(Qt::CaseSensitive);
 	specCompleter->setFilterMode(Qt::MatchContains);
 	filenameFormatEdit->setCompleter(specCompleter);
-	filenameFormatEdit->setToolTip(QString::fromUtf8(obs_frontend_get_locale_string("FilenameFormatting.TT")));
+	filenameFormatEdit->setToolTip(fiji::view::obsText("FilenameFormatting.TT"));
 
 	connect(filenameFormatEdit, &QLineEdit::textEdited, [this, filenameFormatEdit, confirmButton](const QString &text) {
 		QString safeStr = text;
@@ -283,7 +282,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 		validateOutputs(confirmButton);
 	});
 
-	formLayout->addRow(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Adv.Recording.Filename")),
+	formLayout->addRow(fiji::view::obsText("Basic.Settings.Output.Adv.Recording.Filename"),
 			   filenameFormatEdit);
 
 	auto fileFormatCombo = new QComboBox;
@@ -304,7 +303,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 		validateOutputs(confirmButton);
 	});
 
-	formLayout->addRow(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.Format")), fileFormatCombo);
+	formLayout->addRow(fiji::view::obsText("Basic.Settings.Output.Format"), fileFormatCombo);
 
 	auto maxTime = new FocusScrollSpinBox();
 	maxTime->setMinimum(0);
@@ -328,7 +327,7 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 
 	if (!backtrack) {
 		auto enableSplitFile =
-			new QCheckBox(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Settings.Output.EnableSplitFile")));
+			new QCheckBox(fiji::view::obsText("Basic.Settings.Output.EnableSplitFile"));
 		enableSplitFile->setChecked(max_size > 0 || max_time > 0);
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
 		connect(enableSplitFile, &QCheckBox::checkStateChanged, [this, maxTime, maxSize, enableSplitFile, confirmButton] {
@@ -355,13 +354,13 @@ RecordOutputDialog::RecordOutputDialog(QDialog *parent, QString name, QString pa
 	}
 
 	formLayout->addRow(
-		QString::fromUtf8(obs_frontend_get_locale_string(backtrack ? "Basic.Settings.Output.ReplayBuffer.SecondsMax"
-									   : "Basic.Settings.Output.SplitFile.Time")),
+		fiji::view::obsText(backtrack ? "Basic.Settings.Output.ReplayBuffer.SecondsMax"
+									   : "Basic.Settings.Output.SplitFile.Time"),
 		maxTime);
 
 	formLayout->addRow(
-		QString::fromUtf8(obs_frontend_get_locale_string(backtrack ? "Basic.Settings.Output.ReplayBuffer.MegabytesMax"
-									   : "Basic.Settings.Output.SplitFile.Size")),
+		fiji::view::obsText(backtrack ? "Basic.Settings.Output.ReplayBuffer.MegabytesMax"
+									   : "Basic.Settings.Output.SplitFile.Size"),
 		maxSize);
 
 	auto controlsLayout = new QHBoxLayout;

@@ -1,5 +1,8 @@
 #pragma once
 
+// Data and DataArray are handles, as obs_data_t * is: copying one copies the handle, and the setters are const
+// because they change the shared node, not the handle.
+//
 // MODEL layer: a settings tree with OBS data's semantics (obs_data_t), for editors that work without OBS: objects
 // and arrays are shared (changing an item changes it wherever it is held), every getter has a default (an unset
 // value reads as its default, or as zero / empty), and it converts to and from JSON as OBS writes it. The OBS layer
@@ -30,21 +33,21 @@ public:
 	Data getObj(const QString &key) const;      // null when not an object
 	DataArray getArray(const QString &key) const; // null when not an array
 
-	void setString(const QString &key, const QString &value);
-	void setInt(const QString &key, long long value);
-	void setDouble(const QString &key, double value);
-	void setBool(const QString &key, bool value);
-	void setObj(const QString &key, const Data &value);
-	void setArray(const QString &key, const DataArray &value);
+	void setString(const QString &key, const QString &value) const;
+	void setInt(const QString &key, long long value) const;
+	void setDouble(const QString &key, double value) const;
+	void setBool(const QString &key, bool value) const;
+	void setObj(const QString &key, const Data &value) const;
+	void setArray(const QString &key, const DataArray &value) const;
 
-	void setDefaultString(const QString &key, const QString &value);
-	void setDefaultInt(const QString &key, long long value);
-	void setDefaultDouble(const QString &key, double value);
-	void setDefaultBool(const QString &key, bool value);
+	void setDefaultString(const QString &key, const QString &value) const;
+	void setDefaultInt(const QString &key, long long value) const;
+	void setDefaultDouble(const QString &key, double value) const;
+	void setDefaultBool(const QString &key, bool value) const;
 
 	bool hasUserValue(const QString &key) const;
-	void erase(const QString &key);
-	void apply(const Data &other); // other's values over these (deep copies of its objects and arrays)
+	void erase(const QString &key) const;
+	void apply(const Data &other) const; // other's values over these (deep copies of its objects and arrays)
 	Data copy() const;             // a deep copy
 
 	QJsonObject toJson() const;    // the values set (defaults are not written, as OBS saves)
@@ -67,9 +70,15 @@ public:
 
 	int count() const;
 	Data item(int index) const;  // null when out of range
-	void append(const Data &item);
-	void insert(int index, const Data &item);
-	void erase(int index);
+	void append(const Data &item) const;
+	void insert(int index, const Data &item) const;
+	void erase(int index) const;
+	template<typename F> void forEach(F f) const
+	{
+		for (int i = 0; i < count(); i++) {
+			f(item(i));
+		}
+	}
 
 	QJsonArray toJson() const;
 	static DataArray fromJson(const QJsonArray &json);

@@ -25,17 +25,14 @@
 #include <QPointer>
 #include <QLabel>
 
-#include <obs.hpp>
+#include "../../model/hotkeys.hpp"
 
-static inline bool operator!=(const obs_key_combination_t &c1, const obs_key_combination_t &c2)
-{
-	return c1.modifiers != c2.modifiers || c1.key != c2.key;
-}
 
-static inline bool operator==(const obs_key_combination_t &c1, const obs_key_combination_t &c2)
-{
-	return !(c1 != c2);
-}
+// The hotkey port the editors use (obs::ObsHotkeys, installed by the app).
+namespace fiji::view {
+void setHotkeyPort(model::HotkeyPort *port);
+model::HotkeyPort *hotkeyPort();
+} // namespace fiji::view
 
 class OBSHotkeyWidget;
 
@@ -59,7 +56,7 @@ class OBSHotkeyEdit : public QLineEdit {
 	Q_OBJECT;
 
 public:
-	OBSHotkeyEdit(QWidget *parent, obs_key_combination_t original_) : QLineEdit(parent), original(original_)
+	OBSHotkeyEdit(QWidget *parent, fiji::model::KeyCombo original_) : QLineEdit(parent), original(original_)
 	{
 #ifdef __APPLE__
 		// disable the input cursor on OSX, focus should be clear
@@ -73,8 +70,8 @@ public:
 		ResetKey();
 	}
 
-	obs_key_combination_t original;
-	obs_key_combination_t key;
+	fiji::model::KeyCombo original;
+	fiji::model::KeyCombo key;
 	bool changed = false;
 
 	void UpdateDuplicationState();
@@ -82,7 +79,6 @@ public:
 	QVariant inputMethodQuery(Qt::InputMethodQuery) const override;
 
 protected:
-	OBSSignal layoutChanged;
 	QAction *dupeIcon;
 
 	void InitSignalHandler();
@@ -97,26 +93,27 @@ protected:
 	void RenderKey();
 
 public slots:
-	void HandleNewKey(obs_key_combination_t new_key);
+	void HandleNewKey(fiji::model::KeyCombo new_key);
 	void ReloadKeyLayout();
 	void ResetKey();
 	void ClearKey();
 
 signals:
-	void KeyChanged(obs_key_combination_t);
-	void SearchKey(obs_key_combination_t);
+	void KeyChanged(fiji::model::KeyCombo);
+	void SearchKey(fiji::model::KeyCombo);
 };
 
 class OBSHotkeyWidget : public QWidget {
 	Q_OBJECT;
 
 public:
-	OBSHotkeyWidget(QWidget *parent, obs_hotkey_id id_, std::string name_, const std::vector<obs_key_combination_t> &combos = {})
+	OBSHotkeyWidget(QWidget *parent, size_t id_, std::string name_, const std::vector<fiji::model::KeyCombo> &combos = {})
 		: QWidget(parent),
 		  id(id_),
-		  name(name_),
-		  bindingsChanged(obs_get_signal_handler(), "hotkey_bindings_changed", &OBSHotkeyWidget::BindingsChanged, this)
+		  name(name_)
 	{
+		connect(fiji::view::hotkeyPort(), &fiji::model::HotkeyPort::bindingsChanged, this,
+			&OBSHotkeyWidget::HandleChangedBindings);
 		auto layout = new QVBoxLayout;
 		layout->setSpacing(0);
 		layout->setContentsMargins(0, 0, 0, 0);
@@ -125,9 +122,9 @@ public:
 		SetKeyCombinations(combos);
 	}
 
-	void SetKeyCombinations(const std::vector<obs_key_combination_t> &);
+	void SetKeyCombinations(const std::vector<fiji::model::KeyCombo> &);
 
-	obs_hotkey_id id;
+	size_t id;
 	std::string name;
 
 	bool changed = false;
@@ -145,9 +142,9 @@ public:
 	}
 
 	void Apply();
-	void GetCombinations(std::vector<obs_key_combination_t> &) const;
+	void GetCombinations(std::vector<fiji::model::KeyCombo> &) const;
 	void Save();
-	void Save(std::vector<obs_key_combination_t> &combinations);
+	void Save(std::vector<fiji::model::KeyCombo> &combinations);
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 	void enterEvent(QEnterEvent *event) override;
@@ -157,22 +154,20 @@ public:
 	void leaveEvent(QEvent *event) override;
 
 private:
-	void AddEdit(obs_key_combination combo, int idx = -1);
+	void AddEdit(fiji::model::KeyCombo combo, int idx = -1);
 	void RemoveEdit(size_t idx, bool signal = true);
 
-	static void BindingsChanged(void *data, calldata_t *param);
 
 	std::vector<QPointer<QPushButton>> removeButtons;
 	std::vector<QPointer<QPushButton>> revertButtons;
-	OBSSignal bindingsChanged;
 	bool ignoreChangedBindings = false;
 
 	QVBoxLayout *layout() const { return dynamic_cast<QVBoxLayout *>(QWidget::layout()); }
 
 private slots:
-	void HandleChangedBindings(obs_hotkey_id id_);
+	void HandleChangedBindings(size_t id_);
 
 signals:
 	void KeyChanged();
-	void SearchKey(obs_key_combination_t);
+	void SearchKey(fiji::model::KeyCombo);
 };

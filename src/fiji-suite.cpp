@@ -1,4 +1,7 @@
-#include "dialogs/config-dialog.hpp"
+#include "view/config-dialog.hpp"
+#include "obs/settings-catalog.hpp"
+#include "obs/obs-hotkeys.hpp"
+#include "controller/settings-controller.hpp"
 #include "app/deck-server.hpp"
 #include "bridge/deck-server.hpp"
 #include <QDesktopServices>
@@ -93,6 +96,9 @@ QTabBar *modesTabBar = nullptr;
 
 
 OBSBasicSettings *configDialog = nullptr;
+// What the settings dialogs ask of OBS and of the plugin (made at load; the hooks reach the core and the deck server).
+static fiji::controller::SettingsController *settings_controller = nullptr;
+static fiji::obs::ObsHotkeys *hotkey_port = nullptr;
 // The Outputs dock's parts: the plugin's outputs (listed from the profile), OBS's own, the dock's hotkeys and the
 // controller that starts them (one after another through its sequencer). Made with the docks.
 struct OutputsParts {
@@ -1130,7 +1136,7 @@ bool obs_data_array_equal(obs_data_array_t *a, obs_data_array_t *b)
 void open_config_dialog(int tab, const char *create_type)
 {
 	if (!configDialog) {
-		configDialog = new OBSBasicSettings((QMainWindow *)obs_frontend_get_main_window());
+		configDialog = new OBSBasicSettings(*settings_controller, (QMainWindow *)obs_frontend_get_main_window());
 		QObject::connect(configDialog, &OBSBasicSettings::accepted, [] {
 
 		});
@@ -1145,7 +1151,9 @@ void open_config_dialog(int tab, const char *create_type)
 		obs_data_apply(settings, current_profile_config);
 	}
 
-	configDialog->LoadSettings(settings);
+	// the dialog edits a copy as model::Data; it comes back as obs_data when accepted
+	fiji::model::Data edited = fiji::obs::toModel(settings);
+	configDialog->LoadSettings(edited);
 	if (tab > 0) {
 		configDialog->ShowTab(tab);
 	}
@@ -1153,6 +1161,8 @@ void open_config_dialog(int tab, const char *create_type)
 	configDialog->SetCreateType(create_type);
 
 	if (configDialog->exec() == QDialog::Accepted) {
+		obs_data_release(settings);
+		settings = fiji::obs::toObs(edited);
 		bool canvas_changed = false;
 		bool outputs_changed = false;
 		bool check_new_canvas = false;
@@ -1225,6 +1235,18 @@ extern "C" const struct obs_source_info component_info;
 
 bool obs_module_load(void)
 {
+	settings_controller = new fiji::controller::SettingsController;
+	settings_controller->pluginVersion = QStringLiteral(PROJECT_VERSION);
+	settings_controller->link = [] { return fiji_link_state(); };
+	settings_controller->setBotAddress = [](const QString &address) { fiji_set_bot_address(address); };
+	settings_controller->deckAddress = [](bool network) {
+		auto server = fiji::app::DeckServerHost::get();
+		return server ? (network ? server->networkAddress() : server->localAddress()) : QString();
+	};
+	settings_controller->restartDeckServer = [] { fiji::app::DeckServerHost::start(); };
+	settings_controller->resetDeckToken = [] { fiji::app::DeckServerHost::resetToken(); };
+	hotkey_port = new fiji::obs::ObsHotkeys;
+	fiji::view::setHotkeyPort(hotkey_port);
 	fiji::view::setTextSources([](const char *key) { return QString::fromUtf8(obs_module_text(key)); },
 				   [](const char *key) { return QString::fromUtf8(obs_frontend_get_locale_string(key)); });
 	fiji::view::setIconSource([](fiji::view::ObsIcon kind, const QString &type) {
@@ -1235,6 +1257,8 @@ bool obs_module_load(void)
 			return fiji::obs::groupIcon();
 		case fiji::view::ObsIcon::Image:
 			return fiji::obs::imageIcon();
+		case fiji::view::ObsIcon::Default:
+			return fiji::obs::defaultIcon();
 		case fiji::view::ObsIcon::SourceType:
 			break;
 		}

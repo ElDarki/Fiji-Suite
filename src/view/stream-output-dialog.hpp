@@ -8,15 +8,16 @@
 #include <QPushButton>
 #include <QHBoxLayout>
 #include <QLineEdit>
+#include <QPair>
 #include <QString>
-#include "obs-data.h"
+#include "../model/data.hpp"
 
 class StreamOutputDialog : public QDialog {
 	Q_OBJECT
 private:
 	QWidget *WizardServicePage();
 
-	QToolButton *selectionButton(std::string title, QIcon icon, int selectionStep);
+	QToolButton *selectionButton(const QString &title, QIcon icon, int selectionStep);
 
 	QWidget *WizardInfoKick(bool edit = false);
 	QWidget *WizardInfoYouTube(bool edit = false);
@@ -37,7 +38,8 @@ private:
 	QIcon platformIconFacebook = QIcon(":/fiji/media/facebook.png");
 	QIcon platformIconUnknown = QIcon(":/fiji/media/unknown.png");
 
-	obs_data_array_t *servicesData;
+	fiji::model::DataArray servicesData;
+	QList<QPair<QString, QString>> twitchIngests;
 
 	void resetOutputs();
 	void acceptOutputs();
@@ -51,14 +53,16 @@ private:
 	QHBoxLayout *generateWizardButtonLayout(QPushButton *confirmButton, QPushButton *serviceButton, bool edit);
 	QPushButton *generateBackButton();
 
-	obs_data_t *getService(std::string serviceName);
+	fiji::model::Data getService(std::string serviceName);
 
 	QStackedWidget *stackedWidget;
 	QStringList otherNames;
 
 public:
-	StreamOutputDialog(QDialog *parent, QStringList otherNames);
-	StreamOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames);
+	StreamOutputDialog(QDialog *parent, QStringList otherNames, fiji::model::DataArray services,
+			   QList<QPair<QString, QString>> twitchIngests);
+	StreamOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList otherNames,
+			   fiji::model::DataArray services, QList<QPair<QString, QString>> twitchIngests);
 	~StreamOutputDialog();
 
 	QString outputName;

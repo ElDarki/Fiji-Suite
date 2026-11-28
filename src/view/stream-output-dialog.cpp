@@ -1,8 +1,7 @@
-#include "../view/widgets/stream-key-input.hpp"
+#include "widgets/stream-key-input.hpp"
+#include "text.hpp"
 #include "../model/stream-platforms.hpp"
-#include "obs-module.h"
 #include "stream-output-dialog.hpp"
-#include "util/platform.h"
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDialog>
@@ -53,7 +52,7 @@ QLabel *generateInfoLabel(std::string text)
 	auto label = new QLabel;
 	label->setTextFormat(Qt::RichText);
 	label->setOpenExternalLinks(true);
-	label->setText(QString::fromUtf8(obs_module_text(text.c_str())));
+	label->setText(fiji::view::moduleText(text.c_str()));
 	label->setWordWrap(true);
 	label->setAlignment(Qt::AlignTop);
 
@@ -63,7 +62,7 @@ QLabel *generateInfoLabel(std::string text)
 // Helper for generating form QLabels
 QLabel *generateFormLabel(std::string text)
 {
-	auto label = new QLabel(QString::fromUtf8(obs_module_text(text.c_str())));
+	auto label = new QLabel(fiji::view::moduleText(text.c_str()));
 	label->setStyleSheet("font-weight: bold;");
 
 	return label;
@@ -73,7 +72,7 @@ QLabel *generateFormLabel(std::string text)
 QLineEdit *StreamOutputDialog::generateOutputNameField(std::string text, QPushButton *confirmButton, bool edit)
 {
 	auto field = new QLineEdit;
-	field->setText(QString::fromUtf8(obs_module_text(text.c_str())));
+	field->setText(fiji::view::moduleText(text.c_str()));
 	field->setStyleSheet("padding: 4px 8px;");
 
 	if (edit) { // edit mode, set field value from output value
@@ -117,36 +116,22 @@ QComboBox *StreamOutputDialog::generateOutputServerCombo(std::string service, QP
 	combo->setStyleSheet("padding: 4px 8px;");
 
 	if (service == "Twitch") {
-		auto twitch_cache = obs_module_get_config_path(obs_get_module("rtmp-services"), "twitch_ingests.json");
-		if (twitch_cache) {
-			auto json = obs_data_create_from_json_file(twitch_cache);
-			bfree(twitch_cache);
-			combo->addItem(QString::fromUtf8("Default"), QString::fromUtf8("rtmp://live.twitch.tv/app"));
-			auto ingests = obs_data_get_array(json, "ingests");
-			obs_data_array_enum(
-				ingests,
-				[](obs_data_t *ingest_data, void *param) {
-					auto c = (QComboBox *)param;
-					auto url = QString::fromUtf8(obs_data_get_string(ingest_data, "url_template"));
-					url.replace(QString::fromUtf8("/{stream_key}"), QString::fromUtf8(""));
-					c->addItem(QString::fromUtf8(obs_data_get_string(ingest_data, "name")), url);
-				},
-				combo);
-			obs_data_array_release(ingests);
-			obs_data_release(json);
+		combo->addItem(QString::fromUtf8("Default"), QString::fromUtf8("rtmp://live.twitch.tv/app"));
+		for (const auto &ingest : twitchIngests) {
+			combo->addItem(ingest.first, ingest.second);
 		}
 	}
 
 	auto rawOptions = getService(service);
 
 	// turn raw options into actual selectable options
-	if (rawOptions != nullptr) {
-		auto servers = obs_data_get_array(rawOptions, "servers");
-		auto totalServers = obs_data_array_count(servers);
+	if (!rawOptions.isNull()) {
+		auto servers = rawOptions.getArray("servers");
+		auto totalServers = servers.count();
 
-		for (size_t idx = 0; idx < totalServers; idx++) {
-			auto item = obs_data_array_item(servers, idx);
-			combo->addItem(obs_data_get_string(item, "name"), obs_data_get_string(item, "url"));
+		for (int idx = 0; idx < int(totalServers); idx++) {
+			auto item = servers.item(idx);
+			combo->addItem(item.getString("name"), item.getString("url"));
 		}
 	}
 
@@ -241,11 +226,11 @@ QPushButton *StreamOutputDialog::generateBackButton()
 	return button;
 }
 
-QToolButton *StreamOutputDialog::selectionButton(std::string title, QIcon icon, int selectionStep)
+QToolButton *StreamOutputDialog::selectionButton(const QString &title, QIcon icon, int selectionStep)
 {
 	auto button = new QToolButton;
 
-	button->setText(QString::fromUtf8(title));
+	button->setText(title);
 	button->setIcon(icon);
 	button->setIconSize(QSize(32, 32));
 	button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
@@ -258,34 +243,29 @@ QToolButton *StreamOutputDialog::selectionButton(std::string title, QIcon icon, 
 }
 
 // Gets a service from the service array matched by name
-obs_data_t *StreamOutputDialog::getService(std::string serviceName)
+fiji::model::Data StreamOutputDialog::getService(std::string serviceName)
 {
-	auto total = obs_data_array_count(servicesData);
+	auto total = servicesData.count();
 
-	for (size_t idx = 0; idx < total; idx++) {
-		auto item = obs_data_array_item(servicesData, idx);
-		//		blog(LOG_WARNING, "[Fiji Suite] %s", obs_data_get_string(item, "name"));
+	for (int idx = 0; idx < int(total); idx++) {
+		auto item = servicesData.item(idx);
+		//		blog(LOG_WARNING, "[Fiji Suite] %s", item.getString("name"));
 
-		if (serviceName == obs_data_get_string(item, "name")) {
+		if (serviceName == item.getString("name")) {
 			return item;
 		}
 	}
 
-	return nullptr;
+	return fiji::model::Data::null();
 }
 
-StreamOutputDialog::StreamOutputDialog(QDialog *parent, QStringList _otherNames) : QDialog(parent), otherNames(_otherNames)
+StreamOutputDialog::StreamOutputDialog(QDialog *parent, QStringList _otherNames, fiji::model::DataArray services,
+				       QList<QPair<QString, QString>> ingests)
+	: QDialog(parent),
+	  servicesData(services),
+	  twitchIngests(ingests),
+	  otherNames(_otherNames)
 {
-	// Load the services from rtmp-services plugin
-	auto servicesPath = obs_module_get_config_path(obs_get_module("rtmp-services"), "services.json");
-	auto absolutePath = os_get_abs_path_ptr(servicesPath);
-	auto allData = obs_data_create_from_json_file(absolutePath);
-
-	servicesData = obs_data_get_array(allData, "services");
-
-	bfree(allData);
-	bfree(servicesPath);
-	bfree(absolutePath);
 
 	// Blank info
 	resetOutputs();
@@ -315,7 +295,7 @@ StreamOutputDialog::StreamOutputDialog(QDialog *parent, QStringList _otherNames)
 	stackedWidget->setCurrentIndex(0);
 
 	stackedWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-	setWindowTitle(obs_module_text("NewStreamOutputWindowTitle"));
+	setWindowTitle(fiji::view::moduleText("NewStreamOutputWindowTitle"));
 
 	auto stackedLayout = new QVBoxLayout;
 	stackedLayout->setContentsMargins(0, 0, 0, 0);
@@ -326,22 +306,14 @@ StreamOutputDialog::StreamOutputDialog(QDialog *parent, QStringList _otherNames)
 }
 
 // Edit mode
-StreamOutputDialog::StreamOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList _otherNames)
+StreamOutputDialog::StreamOutputDialog(QDialog *parent, QString name, QString server, QString key, QStringList _otherNames,
+				       fiji::model::DataArray services, QList<QPair<QString, QString>> ingests)
 	: QDialog(parent),
+	  servicesData(services),
+	  twitchIngests(ingests),
 	  otherNames(_otherNames)
 {
 
-	// Load the services from rtmp-services plugin
-	auto module = obs_get_module("rtmp-services");
-	auto servicesPath = module ? obs_module_get_config_path(module, "services.json") : nullptr;
-	auto absolutePath = servicesPath ? os_get_abs_path_ptr(servicesPath) : nullptr;
-	auto allData = absolutePath ? obs_data_create_from_json_file(absolutePath) : nullptr;
-
-	servicesData = obs_data_get_array(allData, "services");
-
-	obs_data_release(allData);
-	bfree(servicesPath);
-	bfree(absolutePath);
 
 	// Blank info
 	resetOutputs();
@@ -380,14 +352,13 @@ StreamOutputDialog::StreamOutputDialog(QDialog *parent, QString name, QString se
 
 	setLayout(layout);
 
-	setWindowTitle(obs_module_text("EditStreamOutputWindowTitle"));
+	setWindowTitle(fiji::view::moduleText("EditStreamOutputWindowTitle"));
 
 	show();
 }
 
 StreamOutputDialog::~StreamOutputDialog()
 {
-	obs_data_array_release(servicesData);
 }
 
 QWidget *StreamOutputDialog::WizardServicePage()
@@ -396,7 +367,7 @@ QWidget *StreamOutputDialog::WizardServicePage()
 	auto pageLayout = new QVBoxLayout;
 	pageLayout->setAlignment(Qt::AlignTop);
 
-	auto description = new QLabel(QString::fromUtf8(obs_module_text("NewOutputSelectService")));
+	auto description = new QLabel(fiji::view::moduleText("NewOutputSelectService"));
 	description->setWordWrap(true);
 	description->setStyleSheet("margin-bottom: 20px;");
 	pageLayout->addWidget(description);
@@ -425,7 +396,7 @@ QWidget *StreamOutputDialog::WizardServicePage()
 	rowTwo->addWidget(selectionButton("Trovo", platformIconTrovo, 6));
 	rowTwo->addWidget(selectionButton("X (Twitter)", platformIconTwitter, 3));
 	rowTwo->addWidget(selectionButton("Kick", platformIconKick, 1));
-	rowTwo->addWidget(selectionButton(obs_module_text("OtherService"), platformIconUnknown, 4));
+	rowTwo->addWidget(selectionButton(fiji::view::moduleText("OtherService"), platformIconUnknown, 4));
 
 	selectionLayout->addLayout(rowTwo);
 
@@ -446,7 +417,7 @@ QWidget *StreamOutputDialog::WizardInfoKick(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text(edit ? "KickServiceInfoEdit" : "KickServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText(edit ? "KickServiceInfoEdit" : "KickServiceInfo"));
 	title->setWordWrap(true);
 	title->setTextFormat(Qt::RichText);
 	pageLayout->addWidget(title);
@@ -455,7 +426,7 @@ QWidget *StreamOutputDialog::WizardInfoKick(bool edit)
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -529,14 +500,14 @@ QWidget *StreamOutputDialog::WizardInfoYouTube(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("YouTubeServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("YouTubeServiceInfo"));
 	pageLayout->addWidget(title);
 
 	// Content
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -609,14 +580,14 @@ QWidget *StreamOutputDialog::WizardInfoTwitter(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("TwitterServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("TwitterServiceInfo"));
 	pageLayout->addWidget(title);
 
 	// Content
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -689,7 +660,7 @@ QWidget *StreamOutputDialog::WizardInfoUnknown(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("CustomServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("CustomServiceInfo"));
 	title->setWordWrap(true);
 	title->setTextFormat(Qt::RichText);
 	pageLayout->addWidget(title);
@@ -698,7 +669,7 @@ QWidget *StreamOutputDialog::WizardInfoUnknown(bool edit)
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -771,14 +742,14 @@ QWidget *StreamOutputDialog::WizardInfoTwitch(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("TwitchServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("TwitchServiceInfo"));
 	pageLayout->addWidget(title);
 
 	// Content
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -830,8 +801,6 @@ QWidget *StreamOutputDialog::WizardInfoTwitch(bool edit)
 		connect(stackedWidget, &QStackedWidget::currentChanged,
 			[this, outputNameField, serverSelection, outputKeyField, confirmButton] {
 				if (stackedWidget->currentIndex() == 5) {
-					blog(LOG_WARNING, "[Fiji Suite] default outputname %s ",
-					     outputNameField->text().toUtf8().constData());
 					outputName = outputNameField->text();
 					outputServer = serverSelection->currentData().toString();
 					outputKey = outputKeyField->text();
@@ -853,7 +822,7 @@ QWidget *StreamOutputDialog::WizardInfoTrovo(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("TrovoServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("TrovoServiceInfo"));
 	title->setWordWrap(true);
 	title->setTextFormat(Qt::RichText);
 	pageLayout->addWidget(title);
@@ -862,7 +831,7 @@ QWidget *StreamOutputDialog::WizardInfoTrovo(bool edit)
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -937,7 +906,7 @@ QWidget *StreamOutputDialog::WizardInfoTikTok(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("TikTokServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("TikTokServiceInfo"));
 	title->setWordWrap(true);
 	title->setTextFormat(Qt::RichText);
 	pageLayout->addWidget(title);
@@ -946,7 +915,7 @@ QWidget *StreamOutputDialog::WizardInfoTikTok(bool edit)
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;
@@ -1019,7 +988,7 @@ QWidget *StreamOutputDialog::WizardInfoFacebook(bool edit)
 	pageLayout->setSpacing(12);
 
 	// Heading
-	auto title = new QLabel(QString::fromUtf8(obs_module_text("FacebookServiceInfo")));
+	auto title = new QLabel(fiji::view::moduleText("FacebookServiceInfo"));
 	title->setWordWrap(true);
 	title->setTextFormat(Qt::RichText);
 	pageLayout->addWidget(title);
@@ -1028,7 +997,7 @@ QWidget *StreamOutputDialog::WizardInfoFacebook(bool edit)
 	auto contentLayout = new QVBoxLayout;
 
 	// Confirm button - initialised here so we can set state in form input connects
-	auto confirmButton = generateButton(QString(obs_module_text(edit ? "SaveOutput" : "CreateOutput")));
+	auto confirmButton = generateButton(QString(fiji::view::moduleText(edit ? "SaveOutput" : "CreateOutput")));
 
 	// Form
 	auto formLayout = new QFormLayout;

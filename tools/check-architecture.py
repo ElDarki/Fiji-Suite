@@ -29,7 +29,6 @@ LAYERS = ("model", "state", "controller", "bridge", "obs", "view", "app")
 LEGACY = {
     "src/fiji-suite.cpp",
     "src/version.h.in",
-    "src/dialogs",
     "src/docks",
     "src/utils",
 }

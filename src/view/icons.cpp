@@ -37,6 +37,11 @@ QIcon imageIcon()
 	return fromObs(ObsIcon::Image);
 }
 
+QIcon defaultIcon()
+{
+	return fromObs(ObsIcon::Default);
+}
+
 QIcon sourceTypeIcon(const QString &sourceType)
 {
 	return fromObs(ObsIcon::SourceType, sourceType);
