@@ -84,8 +84,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/docks/canvas-clone-dock.hpp
   src/docks/multiview-dock.cpp
   src/docks/multiview-dock.hpp
-  src/docks/output-dock.cpp
-  src/docks/output-dock.hpp
   src/docks/scenes-dock.cpp
   src/docks/scenes-dock.hpp
   src/docks/sources-dock.cpp
@@ -155,6 +153,8 @@ set(FIJI_CORE_SOURCES
   src/model/local-store.hpp
   src/model/obs-status.cpp
   src/model/obs-status.hpp
+  src/model/output-info.cpp
+  src/model/output-info.hpp
   src/model/output-sequence.cpp
   src/model/output-sequence.hpp
   src/model/output-targets.cpp
@@ -215,12 +215,22 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/controller/properties-controller.hpp
   src/controller/transform-controller.cpp
   src/controller/transform-controller.hpp
+  src/controller/outputs-controller.cpp
+  src/controller/outputs-controller.hpp
   src/obs/property-session.cpp
   src/obs/property-session.hpp
   src/obs/scene-selection.cpp
   src/obs/scene-selection.hpp
   src/obs/item-transformer.cpp
   src/obs/item-transformer.hpp
+  src/obs/output-entry.cpp
+  src/obs/output-entry.hpp
+  src/obs/main-outputs.cpp
+  src/obs/main-outputs.hpp
+  src/obs/output-catalog.cpp
+  src/obs/output-catalog.hpp
+  src/obs/frontend-settings.cpp
+  src/obs/frontend-settings.hpp
   src/obs/deck-server-settings.cpp
   src/obs/deck-server-settings.hpp
   src/obs/display.cpp
@@ -247,6 +257,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/properties-dock.hpp
   src/view/transform-dock.cpp
   src/view/transform-dock.hpp
+  src/view/output-widget.cpp
+  src/view/output-widget.hpp
+  src/view/output-dock.cpp
+  src/view/output-dock.hpp
   src/view/display-widget.cpp
   src/view/display-widget.hpp
   src/app/obs-display-widget.cpp
@@ -282,7 +296,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/focus-scroll-spinbox.cpp
   src/utils/widgets/hotkey-edit.cpp
   src/view/widgets/locked-checkbox.cpp
-  src/utils/widgets/output-widget.cpp
   src/view/widgets/pixmap-label.cpp
   src/view/widgets/scene-list-widget-item.cpp
   src/view/widgets/slider-ignore-scroll.cpp
@@ -300,7 +313,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/focus-scroll-spinbox.hpp
   src/utils/widgets/hotkey-edit.hpp
   src/view/widgets/locked-checkbox.hpp
-  src/utils/widgets/output-widget.hpp
   src/view/widgets/pixmap-label.hpp
   src/view/widgets/scene-list-widget-item.hpp
   src/view/widgets/slider-ignore-scroll.hpp

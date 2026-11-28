@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/output-info.hpp"
 #include "../src/model/item-transform.hpp"
 #include "../src/model/property-form.hpp"
 #include "../src/model/web-files.hpp"
@@ -1384,6 +1385,30 @@ static void test_item_transform()
 	CHECK(boundsControls(Bounds::ScaleOuter).cropToBounds && !boundsControls(Bounds::ScaleInner).cropToBounds);
 }
 
+// ---- an output's settings, as the Outputs dock reads them --------------------------------------------------------
+static void test_output_info()
+{
+	model::OutputInfo o;
+	o.type = "stream";
+	CHECK(model::isStreamOutput(o) && !model::isRecordOutput(o));
+	o.type = "backtrack";
+	CHECK(!model::isStreamOutput(o) && model::isRecordOutput(o));
+	o.type = "ffmpeg";
+	CHECK(model::isStreamOutput(o) && !model::isRecordOutput(o)); // an FFmpeg output sending to a server
+	o.saveFile = true;
+	CHECK(!model::isStreamOutput(o) && model::isRecordOutput(o));
+	o.type = "virtual_cam";
+	CHECK(!model::isStreamOutput(o) && !model::isRecordOutput(o));
+
+	CHECK(model::canvasLabel(o, "Main") == "Main");
+	o.canvas = "Vertical";
+	CHECK(model::canvasLabel(o, "Main") == "Vertical");
+	o.encoderCanvases = {"", "Vertical", ""};
+	CHECK(model::canvasLabel(o, "Main") == "Main, Vertical");
+
+	CHECK(model::elapsedLabel(65000) == "01:05" && model::elapsedLabel(3725000) == "01:02:05");
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1400,6 +1425,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_output_info();
 	test_item_transform();
 	test_property_form();
 	test_web_files();

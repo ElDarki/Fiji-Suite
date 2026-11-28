@@ -1,6 +1,5 @@
 #pragma once
 
-#include "output-dock.hpp"
 #include "../model/multiview.hpp"
 #include <list>
 #include <map>

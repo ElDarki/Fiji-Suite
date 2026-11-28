@@ -7,12 +7,12 @@
 #include "docks/canvas-clone-dock.hpp"
 #include "docks/canvas-dock.hpp"
 #include "docks/multiview-dock.hpp"
-#include "docks/output-dock.hpp"
 #include "docks/scenes-dock.hpp"
 #include "docks/sources-dock.hpp"
 #include "bridge/bot-link.hpp"
 #include "controller/command-dispatcher.hpp"
 #include "controller/deck-controller.hpp"
+#include "controller/outputs-controller.hpp"
 #include "controller/transform-controller.hpp"
 #include "controller/properties-controller.hpp"
 #include "controller/capture-controller.hpp"
@@ -32,6 +32,8 @@
 #include "obs/obs-deck-hotkeys.hpp"
 #include "obs/obs-deck-steps.hpp"
 #include "obs/obs-look.hpp"
+#include "obs/main-outputs.hpp"
+#include "obs/output-catalog.hpp"
 #include "obs/item-transformer.hpp"
 #include "obs/property-session.hpp"
 #include "obs/scene-selection.hpp"
@@ -46,6 +48,7 @@
 #include "state/output-states.hpp"
 #include "view/restart-notice.hpp"
 #include "view/update-offer.hpp"
+#include "view/output-dock.hpp"
 #include "view/transform-dock.hpp"
 #include "view/properties-dock.hpp"
 #include "view/text.hpp"
@@ -80,11 +83,32 @@ OBS_MODULE_USE_DEFAULT_LOCALE("fiji-suite", "en-US")
 #define CONFIG_FILE "fiji-suite.json"
 
 obs_data_t *current_profile_config = nullptr;
+
+// The profile's settings, for src/obs (the outputs, the canvas colours); null before a profile is loaded.
+obs_data_t *fiji_profile_config()
+{
+	return current_profile_config;
+}
 QTabBar *modesTabBar = nullptr;
 
 
 OBSBasicSettings *configDialog = nullptr;
-OutputDock *output_dock = nullptr;
+// The Outputs dock's parts: the plugin's outputs (listed from the profile), OBS's own, the dock's hotkeys and the
+// controller that starts them (one after another through its sequencer). Made with the docks.
+struct OutputsParts {
+	fiji::obs::OutputCatalog catalog;
+	fiji::obs::MainOutputs main;
+	fiji::obs::OutputHotkeys hotkeys;
+	fiji::controller::OutputsController controller{catalog, main, hotkeys};
+};
+static OutputsParts *outputs = nullptr;
+fiji::view::OutputDock *output_dock = nullptr;
+
+// For obs-websocket and the Multiview: the outputs, or null before the docks are made / after unload.
+fiji::controller::OutputsController *fiji_outputs()
+{
+	return outputs ? &outputs->controller : nullptr;
+}
 // The Properties dock's parts: what is selected (followed in OBS), the shown source's form (OBS side) and the
 // controller. The selection also drives the Filters and Transform docks. Made with the docks.
 struct PropertiesParts {
@@ -393,8 +417,8 @@ void load_outputs()
 	QMetaObject::invokeMethod(
 		output_dock,
 		[] {
-			if (output_dock) {
-				output_dock->LoadSettings();
+			if (outputs) {
+				outputs->controller.load();
 			}
 		},
 		Qt::QueuedConnection);
@@ -586,8 +610,8 @@ void save_current_profile_config(bool save_docks)
 		OBSDataArrayAutoRelease keys = obs_hotkey_save(multiview_over_preview_hotkey);
 		obs_data_set_array(current_profile_config, "multiview_over_preview_hotkey", keys);
 	}
-	if (output_dock) {
-		output_dock->SaveSettings();
+	if (outputs) {
+		outputs->controller.save();
 	}
 
 	if (!obs_data_save_json_safe(current_profile_config, path.array, "tmp", "bak")) {
@@ -987,42 +1011,42 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 			current_profile_config = nullptr;
 		}
 		if (output_dock) {
-			output_dock->Exiting();
+			output_dock->exiting();
 		}
 		if (properties) {
 			properties->selection.exiting();
 		}
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
-		if (output_dock) {
-			output_dock->UpdateMainVirtualCameraStatus(true);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::VirtualCam, true);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STOPPED) {
-		if (output_dock) {
-			output_dock->UpdateMainVirtualCameraStatus(false);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::VirtualCam, false);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_STREAMING_STARTING || event == OBS_FRONTEND_EVENT_STREAMING_STARTED) {
-		if (output_dock) {
-			output_dock->UpdateMainStreamStatus(true);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::Stream, true);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_STREAMING_STOPPING || event == OBS_FRONTEND_EVENT_STREAMING_STOPPED) {
-		if (output_dock) {
-			output_dock->UpdateMainStreamStatus(false);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::Stream, false);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_RECORDING_STARTING || event == OBS_FRONTEND_EVENT_RECORDING_STARTED) {
-		if (output_dock) {
-			output_dock->UpdateMainRecordingStatus(true);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::Record, true);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_RECORDING_STOPPING || event == OBS_FRONTEND_EVENT_RECORDING_STOPPED) {
-		if (output_dock) {
-			output_dock->UpdateMainRecordingStatus(false);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::Record, false);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTING || event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_STARTED) {
-		if (output_dock) {
-			output_dock->UpdateMainBacktrackStatus(true);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::Backtrack, true);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPING || event == OBS_FRONTEND_EVENT_REPLAY_BUFFER_STOPPED) {
-		if (output_dock) {
-			output_dock->UpdateMainBacktrackStatus(false);
+		if (outputs) {
+			outputs->controller.mainStatusChanged(fiji::controller::OutputsController::Backtrack, false);
 		}
 	} else if (event == OBS_FRONTEND_EVENT_SCENE_CHANGED || event == OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED) {
 		main_canvas_event(event);
@@ -1273,7 +1297,10 @@ bool obs_module_load(void)
 		config_set_default_bool(user_config, "FijiSuite", "CheckForUpdates", true);
 	}
 
-	output_dock = new OutputDock(main_window);
+	outputs = new OutputsParts;
+	output_dock = new fiji::view::OutputDock(outputs->controller, main_window);
+	output_dock->openSettings = [](int tab, const char *type) { open_config_dialog(tab, type); };
+	output_dock->saveProfile = [] { save_current_profile_config(false); };
 	obs_frontend_add_dock_by_id("FijiSuiteOutput", obs_module_text("FijiSuiteOutput"), output_dock);
 	transform = new TransformParts;
 	transform->item.openProperties = [](obs_source_t *source) { fiji_properties_open(OBSSource(source)); };
@@ -1449,7 +1476,10 @@ void obs_module_unload()
 
 	if (output_dock) {
 		delete output_dock;
+		output_dock = nullptr;
 	}
+	delete outputs;
+	outputs = nullptr;
 	delete modesTabBar;
 	modesTabBar = nullptr;
 }

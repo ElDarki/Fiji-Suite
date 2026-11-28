@@ -19,7 +19,9 @@
 
 extern std::list<CanvasDock *> canvas_docks;
 extern std::list<CanvasCloneDock *> canvas_clone_docks;
-extern OutputDock *output_dock;
+#include "../controller/outputs-controller.hpp"
+// The outputs (fiji-suite.cpp).
+fiji::controller::OutputsController *fiji_outputs();
 
 static std::list<MultiviewDock *> multiviews;
 // The multiview currently covering OBS's centre area, and whether the main preview was on before it.
@@ -345,12 +347,12 @@ void MultiviewDock::Rebuild()
 
 void MultiviewDock::Refresh()
 {
-	if (!output_dock || tiles.empty()) {
+	if (!fiji_outputs() || tiles.empty()) {
 		return;
 	}
 	QList<fiji::model::MultiviewOutput> states;
 	const auto now = QDateTime::currentDateTime();
-	for (const auto &s : output_dock->GetOutputStates()) {
+	for (const auto &s : fiji_outputs()->states()) {
 		states.append({s.name, s.type, s.server, s.canvas, s.main, s.active, s.reconnecting,
 			       s.startTime.isValid() ? s.startTime.secsTo(now) : 0, s.totalBytes, s.totalFrames,
 			       s.droppedFrames});

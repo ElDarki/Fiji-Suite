@@ -1,7 +1,6 @@
 
 #include "../docks/canvas-clone-dock.hpp"
 #include "../docks/canvas-dock.hpp"
-#include "../docks/output-dock.hpp"
 #include "../version.h"
 #include "../bridge/bot-link.hpp"
 #include "../app/deck-server.hpp"
@@ -55,7 +54,13 @@ void vendor_request_get_link(obs_data_t *, obs_data_t *response_data, void *)
 }
 extern std::list<CanvasDock *> canvas_docks;
 extern std::list<CanvasCloneDock *> canvas_clone_docks;
-extern OutputDock *output_dock;
+#include "../controller/outputs-controller.hpp"
+#include "../view/output-dock.hpp"
+// The Outputs dock (its start/stop all and group requests ask the same questions as its buttons) and the outputs.
+extern fiji::view::OutputDock *output_dock;
+fiji::controller::OutputsController *fiji_outputs();
+// Runs fn on target's thread and waits (defined below).
+static void run_on_ui(QObject *target, const std::function<void()> &fn);
 // Live Scenes, from fiji-suite.cpp (the list lives in the model layer).
 bool fiji_live_scenes_available();
 QJsonArray fiji_live_scenes_list();
@@ -211,10 +216,13 @@ void vendor_request_get_outputs(obs_data_t *request_data, obs_data_t *response_d
 		obs_data_set_bool(response_data, "success", false);
 		return;
 	}
-	auto oa = output_dock->GetOutputsArray();
+	QJsonArray list;
+	run_on_ui(output_dock, [&list] { list = fiji_outputs()->outputsJson(); });
+	OBSDataAutoRelease wrapped = obs_data_create_from_json(
+		QJsonDocument(QJsonObject{{"outputs", list}}).toJson(QJsonDocument::Compact).constData());
+	OBSDataArrayAutoRelease oa = obs_data_get_array(wrapped, "outputs");
 	obs_data_set_bool(response_data, "success", true);
 	obs_data_set_array(response_data, "outputs", oa);
-	obs_data_array_release(oa);
 }
 
 void vendor_request_start_output(obs_data_t *request_data, obs_data_t *response_data, void *)
@@ -414,7 +422,12 @@ void vendor_request_add_chapter(obs_data_t *request_data, obs_data_t *response_d
 		obs_data_set_bool(response_data, "success", false);
 		return;
 	}
-	bool result = output_dock->AddChapterToOutput(output_name, obs_data_get_string(request_data, "chapter_name"));
+	bool result = false;
+	const QString name = QString::fromUtf8(output_name);
+	const QString chapter = QString::fromUtf8(obs_data_get_string(request_data, "chapter_name"));
+	if (fiji_outputs()) {
+		run_on_ui(output_dock, [&] { result = fiji_outputs()->addChapter(name, chapter); });
+	}
 
 	obs_data_set_bool(response_data, "success", result);
 }
@@ -873,8 +886,8 @@ void vendor_request_get_groups(obs_data_t *, obs_data_t *response_data, void *)
 	}
 	OBSDataArrayAutoRelease groups = obs_data_array_create();
 	run_on_ui(output_dock, [&groups] {
-		const auto states = output_dock->GetOutputStates();
-		for (const auto &name : output_dock->GetGroups()) {
+		const auto states = fiji_outputs()->states();
+		for (const auto &name : fiji_outputs()->groups()) {
 			OBSDataAutoRelease group = obs_data_create();
 			OBSDataArrayAutoRelease outputs = obs_data_array_create();
 			int live = 0;
@@ -970,7 +983,7 @@ void vendor_request_get_status(obs_data_t *, obs_data_t *response_data, void *)
 				return;
 			}
 			const auto now = QDateTime::currentDateTime();
-			for (const auto &s : output_dock->GetOutputStates()) {
+			for (const auto &s : fiji_outputs()->states()) {
 				OBSDataAutoRelease o = obs_data_create();
 				obs_data_set_string(o, "name", s.name.toUtf8().constData());
 				obs_data_set_string(o, "type", s.type.toUtf8().constData());
