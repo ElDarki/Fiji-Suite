@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/data.hpp"
 #include "../src/model/output-info.hpp"
 #include "../src/model/item-transform.hpp"
 #include "../src/model/property-form.hpp"
@@ -1409,6 +1410,53 @@ static void test_output_info()
 	CHECK(model::elapsedLabel(65000) == "01:05" && model::elapsedLabel(3725000) == "01:02:05");
 }
 
+// ---- settings trees with OBS data's semantics --------------------------------------------------------------------
+static void test_data()
+{
+	model::Data d;
+	CHECK(d.getString("missing").isEmpty() && d.getInt("missing") == 0 && !d.getBool("missing") && d.getObj("missing").isNull());
+	d.setDefaultInt("port", 28190);
+	CHECK(d.getInt("port") == 28190 && !d.hasUserValue("port"));
+	d.setInt("port", 4455);
+	CHECK(d.getInt("port") == 4455 && d.hasUserValue("port"));
+	d.erase("port");
+	CHECK(d.getInt("port") == 28190);
+
+	// shared: an item changed through any handle is changed everywhere
+	model::DataArray outputs;
+	model::Data stream;
+	stream.setString("name", "TikTok");
+	outputs.append(stream);
+	d.setArray("outputs", outputs);
+	d.getArray("outputs").item(0).setString("group", "Phones");
+	CHECK(stream.getString("group") == "Phones");
+	CHECK(d.getArray("outputs").item(5).isNull() && d.getArray("outputs").count() == 1);
+
+	// a copy is not shared
+	model::Data copy = d.copy();
+	copy.getArray("outputs").item(0).setString("group", "PC");
+	CHECK(stream.getString("group") == "Phones");
+
+	// JSON as OBS writes it: values set, in the order set, defaults left out
+	d.setBool("on", true);
+	d.setDouble("ratio", 0.5);
+	const QJsonObject json = d.toJson();
+	CHECK(!json.contains("port") && json.value("on").toBool() && json.value("ratio").toDouble() == 0.5);
+	CHECK(json.keys().contains("outputs") && json.value("outputs").toArray().at(0).toObject().value("name").toString() == "TikTok");
+	const model::Data back = model::Data::fromJson(json);
+	CHECK(back.getArray("outputs").item(0).getString("group") == "Phones" && back.getBool("on") && back.getDouble("ratio") == 0.5);
+	CHECK(model::Data::fromJson(QJsonObject{{"bitrate", 6000}}).getInt("bitrate") == 6000);
+
+	model::Data over;
+	over.setString("name", "Other");
+	over.setObj("nested", model::Data::fromJson(QJsonObject{{"x", 1}}));
+	model::Data target = model::Data::fromJson(QJsonObject{{"name", "Mine"}, {"keep", true}});
+	target.apply(over);
+	CHECK(target.getString("name") == "Other" && target.getBool("keep") && target.getObj("nested").getInt("x") == 1);
+	over.getObj("nested").setInt("x", 2);
+	CHECK(target.getObj("nested").getInt("x") == 1); // applied as a copy
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1425,6 +1473,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_data();
 	test_output_info();
 	test_item_transform();
 	test_property_form();

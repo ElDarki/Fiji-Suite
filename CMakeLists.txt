@@ -138,6 +138,8 @@ set(FIJI_CORE_SOURCES
   src/model/deck-engine.hpp
   src/model/deck-model.cpp
   src/model/deck-model.hpp
+  src/model/data.cpp
+  src/model/data.hpp
   src/model/display-fit.cpp
   src/model/display-fit.hpp
   src/model/captures.cpp
