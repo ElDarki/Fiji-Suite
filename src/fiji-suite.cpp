@@ -8,13 +8,13 @@
 #include "docks/canvas-dock.hpp"
 #include "docks/multiview-dock.hpp"
 #include "docks/output-dock.hpp"
-#include "docks/properties-dock.hpp"
 #include "docks/scenes-dock.hpp"
 #include "docks/sources-dock.hpp"
 #include "docks/transform-dock.hpp"
 #include "bridge/bot-link.hpp"
 #include "controller/command-dispatcher.hpp"
 #include "controller/deck-controller.hpp"
+#include "controller/properties-controller.hpp"
 #include "controller/capture-controller.hpp"
 #include "controller/live-scenes-controller.hpp"
 #include "controller/transitions-controller.hpp"
@@ -32,6 +32,8 @@
 #include "obs/obs-deck-hotkeys.hpp"
 #include "obs/obs-deck-steps.hpp"
 #include "obs/obs-look.hpp"
+#include "obs/property-session.hpp"
+#include "obs/scene-selection.hpp"
 #include "obs/obs-captures.hpp"
 #include "obs/obs-live-scenes.hpp"
 #include "obs/obs-transitions.hpp"
@@ -43,6 +45,7 @@
 #include "state/output-states.hpp"
 #include "view/restart-notice.hpp"
 #include "view/update-offer.hpp"
+#include "view/properties-dock.hpp"
 #include "view/text.hpp"
 #include "view/icons.hpp"
 #include "obs/obs-icons.hpp"
@@ -80,7 +83,37 @@ QTabBar *modesTabBar = nullptr;
 
 OBSBasicSettings *configDialog = nullptr;
 OutputDock *output_dock = nullptr;
-PropertiesDock *properties_dock = nullptr;
+// The Properties dock's parts: what is selected (followed in OBS), the shown source's form (OBS side) and the
+// controller. The selection also drives the Filters and Transform docks. Made with the docks.
+struct PropertiesParts {
+	fiji::obs::SceneSelection selection;
+	fiji::obs::PropertySession session;
+	fiji::controller::PropertiesController controller{session};
+};
+static PropertiesParts *properties = nullptr;
+static fiji::view::PropertiesDock *properties_dock = nullptr;
+
+// For the Filters and Transform docks: show this source's (a filter's, a transition's) settings, and the dock.
+void fiji_properties_open(OBSSource source)
+{
+	if (!properties) {
+		return;
+	}
+	QMetaObject::invokeMethod(&properties->session, [source] {
+		properties->session.show(source);
+		if (properties_dock && properties_dock->parentWidget()) {
+			properties_dock->parentWidget()->show();
+		}
+	}, Qt::QueuedConnection);
+}
+
+static void properties_follow_scene(OBSSource scene)
+{
+	if (properties) {
+		QMetaObject::invokeMethod(&properties->selection, [scene] { properties->selection.sceneChanged(scene); },
+					  Qt::QueuedConnection);
+	}
+}
 // The Filters dock's parts: the shown source's filters (model), OBS's side (adapter and port) and the controller.
 // Opening a filter shows it in the Properties dock. Made with the docks; the dock itself is OBS's to delete.
 static void filters_open(const QString &key);
@@ -110,13 +143,12 @@ void fiji_filters_deselect(OBSSource source)
 // A filter chosen in the Filters dock opens in the Properties dock.
 static void filters_open(const QString &key)
 {
-	if (!filters || !properties_dock) {
+	if (!filters || !properties) {
 		return;
 	}
 	OBSSourceAutoRelease filter = filters->obs.filterSource(key);
 	if (filter) {
-		QMetaObject::invokeMethod(properties_dock, "LoadProperties", Qt::QueuedConnection,
-					  Q_ARG(OBSSource, OBSSource(filter.Get())));
+		fiji_properties_open(OBSSource(filter.Get()));
 	}
 }
 TransformDock *transform_dock = nullptr;
@@ -914,10 +946,7 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 		load_current_profile_config();
 		auto scene = obs_frontend_get_current_scene();
 		if (scene) {
-			if (properties_dock) {
-				QMetaObject::invokeMethod(properties_dock, "SceneChanged", Qt::QueuedConnection,
-							  Q_ARG(OBSSource, OBSSource(scene)));
-			}
+			properties_follow_scene(OBSSource(scene));
 			obs_source_release(scene);
 		}
 		if (scenes_dock) {
@@ -952,8 +981,8 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 		if (output_dock) {
 			output_dock->Exiting();
 		}
-		if (properties_dock) {
-			properties_dock->Exiting();
+		if (properties) {
+			properties->selection.exiting();
 		}
 	} else if (event == OBS_FRONTEND_EVENT_VIRTUALCAM_STARTED) {
 		if (output_dock) {
@@ -1010,10 +1039,7 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 
 			auto scene = obs_frontend_get_current_scene();
 			if (scene) {
-				if (properties_dock) {
-					QMetaObject::invokeMethod(properties_dock, "SceneChanged", Qt::QueuedConnection,
-								  Q_ARG(OBSSource, OBSSource(scene)));
-				}
+				properties_follow_scene(OBSSource(scene));
 				obs_source_release(scene);
 			}
 		}
@@ -1241,7 +1267,26 @@ bool obs_module_load(void)
 
 	output_dock = new OutputDock(main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteOutput", obs_module_text("FijiSuiteOutput"), output_dock);
-	properties_dock = new PropertiesDock(main_window);
+	properties = new PropertiesParts;
+	properties->session.fallback = [] { return properties->selection.current(); };
+	properties->selection.sourceShown = [](obs_source_t *source) { properties->session.show(source); };
+	properties->selection.filtersShown = [](obs_source_t *source) { fiji_filters_show(OBSSource(source)); };
+	properties->selection.filtersDeselected = [](obs_source_t *source) { fiji_filters_deselect(OBSSource(source)); };
+	properties->selection.itemSelected = [](obs_sceneitem_t *item) {
+		QMetaObject::invokeMethod(transform_dock, "setItem", Qt::QueuedConnection, Q_ARG(OBSSceneItem, OBSSceneItem(item)));
+	};
+	properties->selection.itemDeselected = [](obs_sceneitem_t *item) {
+		QMetaObject::invokeMethod(transform_dock, "unsetItem", Qt::QueuedConnection, Q_ARG(OBSSceneItem, OBSSceneItem(item)));
+	};
+	properties->selection.itemTransformed = [](obs_sceneitem_t *item) {
+		QMetaObject::invokeMethod(transform_dock, "sceneItemTransform", Qt::QueuedConnection,
+					  Q_ARG(OBSSceneItem, OBSSceneItem(item)));
+	};
+	properties->selection.itemLocked = [](obs_sceneitem_t *item) {
+		QMetaObject::invokeMethod(transform_dock, "sceneItemLocked", Qt::QueuedConnection,
+					  Q_ARG(OBSSceneItem, OBSSceneItem(item)));
+	};
+	properties_dock = new fiji::view::PropertiesDock(properties->controller, main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteProperties", obs_module_text("FijiSuiteProperties"), properties_dock);
 	filters = new FiltersParts;
 	{
@@ -1368,6 +1413,9 @@ void obs_module_unload()
 
 	obs_frontend_remove_dock("FijiSuiteOutput");
 	obs_frontend_remove_dock("FijiSuiteProperties");
+	properties_dock = nullptr;
+	delete properties;
+	properties = nullptr;
 	obs_frontend_remove_dock("FijiSuiteFilters");
 	filters_dock = nullptr;
 	delete filters;

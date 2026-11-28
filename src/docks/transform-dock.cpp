@@ -2,7 +2,6 @@
 #include "../view/icons.hpp"
 #include "../view/widgets/visibility-checkbox.hpp"
 #include "../view/widgets/focus-scroll-spinbox.hpp"
-#include "properties-dock.hpp"
 #include "transform-dock.hpp"
 #include <graphics/matrix4.h>
 #include <obs-frontend-api.h>
@@ -12,7 +11,8 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
-extern PropertiesDock *properties_dock;
+// Shows a source's settings in the Properties dock (fiji-suite.cpp).
+void fiji_properties_open(OBSSource source);
 
 TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 {
@@ -1050,9 +1050,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		if (!transition || !obs_source_configurable(transition))
 			return;
 
-		QMetaObject::invokeMethod(properties_dock, "LoadProperties", Qt::QueuedConnection,
-					  Q_ARG(OBSSource, OBSSource(transition)));
-		properties_dock->parentWidget()->show();
+		fiji_properties_open(OBSSource(transition));
 	});
 	transitionGridLayout->addWidget(showTransitionProps, 1, 2, 1, 1);
 
@@ -1111,9 +1109,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		if (!transition || !obs_source_configurable(transition))
 			return;
 
-		QMetaObject::invokeMethod(properties_dock, "LoadProperties", Qt::QueuedConnection,
-					  Q_ARG(OBSSource, OBSSource(transition)));
-		properties_dock->parentWidget()->show();
+		fiji_properties_open(OBSSource(transition));
 	});
 	transitionGridLayout->addWidget(hideTransitionProps, 2, 2, 1, 1);
 

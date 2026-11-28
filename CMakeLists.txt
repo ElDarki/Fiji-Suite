@@ -86,8 +86,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/docks/multiview-dock.hpp
   src/docks/output-dock.cpp
   src/docks/output-dock.hpp
-  src/docks/properties-dock.cpp
-  src/docks/properties-dock.hpp
   src/docks/scenes-dock.cpp
   src/docks/scenes-dock.hpp
   src/docks/sources-dock.cpp
@@ -161,6 +159,8 @@ set(FIJI_CORE_SOURCES
   src/model/output-sequence.hpp
   src/model/output-targets.cpp
   src/model/output-targets.hpp
+  src/model/property-form.cpp
+  src/model/property-form.hpp
   src/model/output-stats.cpp
   src/model/output-stats.hpp
   src/model/release-version.cpp
@@ -211,6 +211,12 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-look.hpp
   src/obs/obs-icons.cpp
   src/obs/obs-icons.hpp
+  src/controller/properties-controller.cpp
+  src/controller/properties-controller.hpp
+  src/obs/property-session.cpp
+  src/obs/property-session.hpp
+  src/obs/scene-selection.cpp
+  src/obs/scene-selection.hpp
   src/obs/deck-server-settings.cpp
   src/obs/deck-server-settings.hpp
   src/obs/display.cpp
@@ -231,6 +237,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/text.hpp
   src/view/icons.cpp
   src/view/icons.hpp
+  src/view/property-form-widget.cpp
+  src/view/property-form-widget.hpp
+  src/view/properties-dock.cpp
+  src/view/properties-dock.hpp
   src/view/display-widget.cpp
   src/view/display-widget.hpp
   src/app/obs-display-widget.cpp

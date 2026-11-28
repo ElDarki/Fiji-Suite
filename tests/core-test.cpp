@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/property-form.hpp"
 #include "../src/model/web-files.hpp"
 #include "../src/model/display-fit.hpp"
 #include "../src/model/stream-platforms.hpp"
@@ -1334,6 +1335,34 @@ static void test_web_files()
 	CHECK(model::webContentType("x.woff2") == "font/woff2" && model::webContentType("x.bin") == "application/octet-stream");
 }
 
+// ---- property forms --------------------------------------------------------------------------------------------
+static void test_property_form()
+{
+	model::Field a, b, group, inner;
+	a.name = "a";
+	b.name = "b";
+	b.visible = false;
+	inner.name = "inner";
+	group.name = "group";
+	group.kind = model::FieldKind::Group;
+	group.children = {inner};
+	const auto before = model::visibilityOf({a, b, group});
+	CHECK(before.size() == 4 && before.value("a") && !before.value("b") && before.value("inner"));
+
+	QHash<QString, bool> after = before;
+	after["b"] = true;     // shown now
+	after["inner"] = false; // hidden now
+	after.remove("a");      // gone: counts as hidden
+	after["new"] = true;    // a new visible field
+	auto changes = model::visibilityChanges(before, after);
+	CHECK(changes.size() == 4 && changes.value("b") && !changes.value("inner") && !changes.value("a") && changes.value("new"));
+	CHECK(model::visibilityChanges(before, before).isEmpty());
+
+	CHECK(model::isOpenableUrl("https://obsproject.com/help"));
+	CHECK(model::isOpenableUrl("http://localhost:8080/"));
+	CHECK(!model::isOpenableUrl("file:///etc/passwd") && !model::isOpenableUrl("javascript:alert(1)") && !model::isOpenableUrl(""));
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1350,6 +1379,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_property_form();
 	test_web_files();
 	test_display_fit();
 	test_stream_platforms();
