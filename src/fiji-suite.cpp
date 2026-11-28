@@ -10,10 +10,10 @@
 #include "docks/output-dock.hpp"
 #include "docks/scenes-dock.hpp"
 #include "docks/sources-dock.hpp"
-#include "docks/transform-dock.hpp"
 #include "bridge/bot-link.hpp"
 #include "controller/command-dispatcher.hpp"
 #include "controller/deck-controller.hpp"
+#include "controller/transform-controller.hpp"
 #include "controller/properties-controller.hpp"
 #include "controller/capture-controller.hpp"
 #include "controller/live-scenes-controller.hpp"
@@ -32,6 +32,7 @@
 #include "obs/obs-deck-hotkeys.hpp"
 #include "obs/obs-deck-steps.hpp"
 #include "obs/obs-look.hpp"
+#include "obs/item-transformer.hpp"
 #include "obs/property-session.hpp"
 #include "obs/scene-selection.hpp"
 #include "obs/obs-captures.hpp"
@@ -45,6 +46,7 @@
 #include "state/output-states.hpp"
 #include "view/restart-notice.hpp"
 #include "view/update-offer.hpp"
+#include "view/transform-dock.hpp"
 #include "view/properties-dock.hpp"
 #include "view/text.hpp"
 #include "view/icons.hpp"
@@ -151,7 +153,13 @@ static void filters_open(const QString &key)
 		fiji_properties_open(OBSSource(filter.Get()));
 	}
 }
-TransformDock *transform_dock = nullptr;
+// The Transform dock's parts: the selected item (OBS side) and the controller. Made with the docks.
+struct TransformParts {
+	fiji::obs::ItemTransformer item;
+	fiji::controller::TransformController controller{item};
+};
+static TransformParts *transform = nullptr;
+static fiji::view::TransformDock *transform_dock = nullptr;
 // Live Scenes: the list (model), OBS's scenes (port), what the dock and obs-websocket do with it (controller), and
 // saving it with the scene collection. Made with the docks; the dock itself is OBS's to delete.
 struct LiveScenesParts {
@@ -1267,25 +1275,17 @@ bool obs_module_load(void)
 
 	output_dock = new OutputDock(main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteOutput", obs_module_text("FijiSuiteOutput"), output_dock);
+	transform = new TransformParts;
+	transform->item.openProperties = [](obs_source_t *source) { fiji_properties_open(OBSSource(source)); };
 	properties = new PropertiesParts;
 	properties->session.fallback = [] { return properties->selection.current(); };
 	properties->selection.sourceShown = [](obs_source_t *source) { properties->session.show(source); };
 	properties->selection.filtersShown = [](obs_source_t *source) { fiji_filters_show(OBSSource(source)); };
 	properties->selection.filtersDeselected = [](obs_source_t *source) { fiji_filters_deselect(OBSSource(source)); };
-	properties->selection.itemSelected = [](obs_sceneitem_t *item) {
-		QMetaObject::invokeMethod(transform_dock, "setItem", Qt::QueuedConnection, Q_ARG(OBSSceneItem, OBSSceneItem(item)));
-	};
-	properties->selection.itemDeselected = [](obs_sceneitem_t *item) {
-		QMetaObject::invokeMethod(transform_dock, "unsetItem", Qt::QueuedConnection, Q_ARG(OBSSceneItem, OBSSceneItem(item)));
-	};
-	properties->selection.itemTransformed = [](obs_sceneitem_t *item) {
-		QMetaObject::invokeMethod(transform_dock, "sceneItemTransform", Qt::QueuedConnection,
-					  Q_ARG(OBSSceneItem, OBSSceneItem(item)));
-	};
-	properties->selection.itemLocked = [](obs_sceneitem_t *item) {
-		QMetaObject::invokeMethod(transform_dock, "sceneItemLocked", Qt::QueuedConnection,
-					  Q_ARG(OBSSceneItem, OBSSceneItem(item)));
-	};
+	properties->selection.itemSelected = [](obs_sceneitem_t *item) { transform->item.setItem(item); };
+	properties->selection.itemDeselected = [](obs_sceneitem_t *item) { transform->item.unsetItem(item); };
+	properties->selection.itemTransformed = [](obs_sceneitem_t *item) { transform->item.itemTransformed(item); };
+	properties->selection.itemLocked = [](obs_sceneitem_t *item) { transform->item.itemLocked(item); };
 	properties_dock = new fiji::view::PropertiesDock(properties->controller, main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteProperties", obs_module_text("FijiSuiteProperties"), properties_dock);
 	filters = new FiltersParts;
@@ -1314,7 +1314,7 @@ bool obs_module_load(void)
 		filters_dock = new fiji::view::FiltersDock(filters->model, filters->controller, texts, askName, main_window);
 	}
 	obs_frontend_add_dock_by_id("FijiSuiteFilters", obs_module_text("FijiSuiteFilters"), filters_dock);
-	transform_dock = new TransformDock(main_window);
+	transform_dock = new fiji::view::TransformDock(transform->controller, main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteTransform", obs_module_text("FijiSuiteTransform"), transform_dock);
 	live_scenes = new LiveScenesParts;
 	live_scenes->sync = std::make_unique<fiji::obs::ObsLiveScenesSync>(live_scenes->model);
@@ -1421,6 +1421,9 @@ void obs_module_unload()
 	delete filters;
 	filters = nullptr;
 	obs_frontend_remove_dock("FijiSuiteTransform");
+	transform_dock = nullptr;
+	delete transform;
+	transform = nullptr;
 	obs_frontend_remove_dock("FijiSuiteLiveScenes");
 	live_scenes_dock = nullptr;
 	delete live_scenes;

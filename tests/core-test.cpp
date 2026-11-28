@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/item-transform.hpp"
 #include "../src/model/property-form.hpp"
 #include "../src/model/web-files.hpp"
 #include "../src/model/display-fit.hpp"
@@ -1363,6 +1364,26 @@ static void test_property_form()
 	CHECK(!model::isOpenableUrl("file:///etc/passwd") && !model::isOpenableUrl("javascript:alert(1)") && !model::isOpenableUrl(""));
 }
 
+// ---- the Transform dock's rules --------------------------------------------------------------------------------
+static void test_item_transform()
+{
+	using namespace model;
+	CHECK(alignmentAt(0) == (AlignTop | AlignLeft) && alignmentAt(4) == AlignCenter && alignmentAt(8) == (AlignBottom | AlignRight));
+	for (int i = 0; i < 9; i++) {
+		CHECK(indexOfAlignment(alignmentAt(i)) == i);
+	}
+	CHECK(indexOfAlignment(AlignLeft | AlignRight) == 0); // not one of the nine
+	CHECK(alignmentRatio(AlignCenter).x == 0.5 && alignmentRatio(AlignRight | AlignBottom).y == 1.0 &&
+	      alignmentRatio(AlignLeft | AlignTop).x == 0.0);
+	// the list follows OBS's obs_bounds_type order, so the index is the value (it did not before: Stretch and
+	// "max only" were swapped)
+	const auto keys = boundsLocaleKeys();
+	CHECK(keys.size() == 7 && keys[int(Bounds::Stretch)].endsWith("Stretch") && keys[int(Bounds::MaxOnly)].endsWith("MaxOnly"));
+	CHECK(!boundsControls(Bounds::None).size && !boundsControls(Bounds::None).alignment);
+	CHECK(boundsControls(Bounds::Stretch).size && !boundsControls(Bounds::Stretch).alignment);
+	CHECK(boundsControls(Bounds::ScaleOuter).cropToBounds && !boundsControls(Bounds::ScaleInner).cropToBounds);
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1379,6 +1400,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_item_transform();
 	test_property_form();
 	test_web_files();
 	test_display_fit();

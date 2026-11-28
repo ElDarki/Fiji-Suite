@@ -89,9 +89,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/docks/scenes-dock.cpp
   src/docks/scenes-dock.hpp
   src/docks/sources-dock.cpp
-  src/docks/sources-dock.hpp
-  src/docks/transform-dock.cpp
-  src/docks/transform-dock.hpp)
+  src/docks/sources-dock.hpp)
 
 target_sources(${PROJECT_NAME} PRIVATE)
 
@@ -150,6 +148,8 @@ set(FIJI_CORE_SOURCES
   src/model/live-scenes.hpp
   src/model/filters.cpp
   src/model/filters.hpp
+  src/model/item-transform.cpp
+  src/model/item-transform.hpp
   src/model/multiview.cpp
   src/model/multiview.hpp
   src/model/local-store.hpp
@@ -213,10 +213,14 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-icons.hpp
   src/controller/properties-controller.cpp
   src/controller/properties-controller.hpp
+  src/controller/transform-controller.cpp
+  src/controller/transform-controller.hpp
   src/obs/property-session.cpp
   src/obs/property-session.hpp
   src/obs/scene-selection.cpp
   src/obs/scene-selection.hpp
+  src/obs/item-transformer.cpp
+  src/obs/item-transformer.hpp
   src/obs/deck-server-settings.cpp
   src/obs/deck-server-settings.hpp
   src/obs/display.cpp
@@ -241,6 +245,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/property-form-widget.hpp
   src/view/properties-dock.cpp
   src/view/properties-dock.hpp
+  src/view/transform-dock.cpp
+  src/view/transform-dock.hpp
   src/view/display-widget.cpp
   src/view/display-widget.hpp
   src/app/obs-display-widget.cpp
