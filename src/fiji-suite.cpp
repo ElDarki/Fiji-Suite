@@ -43,6 +43,8 @@
 #include "view/restart-notice.hpp"
 #include "view/update-offer.hpp"
 #include "view/text.hpp"
+#include "view/icons.hpp"
+#include "obs/obs-icons.hpp"
 #include "view/capture-dock.hpp"
 #include "view/live-scenes-dock.hpp"
 #include "view/transitions-dock.hpp"
@@ -1166,6 +1168,19 @@ bool obs_module_load(void)
 {
 	fiji::view::setTextSources([](const char *key) { return QString::fromUtf8(obs_module_text(key)); },
 				   [](const char *key) { return QString::fromUtf8(obs_frontend_get_locale_string(key)); });
+	fiji::view::setIconSource([](fiji::view::ObsIcon kind, const QString &type) {
+		switch (kind) {
+		case fiji::view::ObsIcon::Scene:
+			return fiji::obs::sceneIcon();
+		case fiji::view::ObsIcon::Group:
+			return fiji::obs::groupIcon();
+		case fiji::view::ObsIcon::Image:
+			return fiji::obs::imageIcon();
+		case fiji::view::ObsIcon::SourceType:
+			break;
+		}
+		return fiji::obs::sourceTypeIcon(type);
+	});
 	blog(LOG_INFO, "[Fiji Suite] loaded version %s", PROJECT_VERSION);
 
 	obs_register_source(&component_info);

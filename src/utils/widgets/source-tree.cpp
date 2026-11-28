@@ -1,4 +1,5 @@
 #include "../../view/widgets/locked-checkbox.hpp"
+#include "../../view/icons.hpp"
 #include "obs-module.h"
 #include "source-tree.hpp"
 #include "../../view/widgets/visibility-checkbox.hpp"
@@ -18,7 +19,6 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <src/docks/canvas-dock.hpp>
-#include <src/utils/icon.hpp>
 #include <string>
 
 #ifdef _WIN32
@@ -60,11 +60,11 @@ SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tre
 		QIcon icon;
 
 		if (strcmp(id, "scene") == 0)
-			icon = GetSceneIcon();
+			icon = fiji::view::sceneIcon();
 		else if (strcmp(id, "group") == 0)
-			icon = GetGroupIcon();
+			icon = fiji::view::groupIcon();
 		else
-			icon = GetIconFromType(obs_source_get_icon_type(id), id);
+			icon = fiji::view::sourceTypeIcon(QString::fromUtf8(id));
 
 		QPixmap pixmap = icon.pixmap(QSize(16, 16));
 

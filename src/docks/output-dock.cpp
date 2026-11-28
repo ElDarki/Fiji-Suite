@@ -1,4 +1,5 @@
 #include "output-dock.hpp"
+#include "../view/icons.hpp"
 
 #include "../version.h"
 #include <obs-frontend-api.h>
@@ -17,7 +18,6 @@
 #include <QToolBar>
 #include <QToolButton>
 #include "../view/color.hpp"
-#include <src/utils/icon.hpp>
 #include <util/config-file.h>
 #include <util/platform.h>
 
@@ -137,7 +137,7 @@ OutputDock::OutputDock(QWidget *parent) : QFrame(parent)
 
 	mainPlatformIconLabel = new QLabel;
 	mainPlatformIconLabel->setPixmap(
-		getPlatformIconFromEndpoint(QString::fromUtf8("")).pixmap(outputPlatformIconSize, outputPlatformIconSize));
+		fiji::view::platformIcon(QString::fromUtf8("")).pixmap(outputPlatformIconSize, outputPlatformIconSize));
 
 	auto l2 = new QHBoxLayout;
 	l2->setContentsMargins(5, 0, 5, 0);
@@ -150,7 +150,7 @@ OutputDock::OutputDock(QWidget *parent) : QFrame(parent)
 	mainStreamButton = new QPushButton;
 	mainStreamButton->setObjectName(QStringLiteral("canvasStream"));
 	mainStreamButton->setMinimumHeight(30);
-	mainStreamButton->setIcon(create2StateIcon(":/fiji/media/streaming.svg", ":/fiji/media/stream.svg"));
+	mainStreamButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/streaming.svg", ":/fiji/media/stream.svg"));
 	mainStreamButton->setCheckable(true);
 	mainStreamButton->setChecked(false);
 
@@ -210,7 +210,7 @@ OutputDock::OutputDock(QWidget *parent) : QFrame(parent)
 	mainRecordButton = new QPushButton;
 	mainRecordButton->setObjectName(QStringLiteral("canvasRecord"));
 	mainRecordButton->setMinimumHeight(30);
-	mainRecordButton->setIcon(create2StateIcon(":/fiji/media/recording.svg", ":/fiji/media/record.svg"));
+	mainRecordButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/recording.svg", ":/fiji/media/record.svg"));
 	mainRecordButton->setCheckable(true);
 	mainRecordButton->setChecked(false);
 	QObject::connect(mainRecordButton, SIGNAL(clicked()), main_window, SLOT(RecordActionTriggered()));
@@ -243,7 +243,7 @@ OutputDock::OutputDock(QWidget *parent) : QFrame(parent)
 	mainBacktrackButton = new QPushButton;
 	mainBacktrackButton->setObjectName(QStringLiteral("canvasBacktrack"));
 	mainBacktrackButton->setMinimumHeight(30);
-	mainBacktrackButton->setIcon(create2StateIcon(":/fiji/media/backtrack_on.svg", ":/fiji/media/backtrack_off.svg"));
+	mainBacktrackButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/backtrack_on.svg", ":/fiji/media/backtrack_off.svg"));
 	mainBacktrackButton->setStyleSheet(
 		"QPushButton{min-width: 32px; padding-left: 0px; padding-right: 0px; border-top-left-radius: 0; border-bottom-left-radius: 0;}");
 	mainBacktrackButton->setCheckable(true);
@@ -301,7 +301,7 @@ OutputDock::OutputDock(QWidget *parent) : QFrame(parent)
 	mainVirtualCamButton = new QPushButton;
 	mainVirtualCamButton->setObjectName(QStringLiteral("canvasVirtualCamera"));
 	mainVirtualCamButton->setMinimumHeight(30);
-	mainVirtualCamButton->setIcon(create2StateIcon(":/fiji/media/virtual_cam_on.svg", ":/fiji/media/virtual_cam_off.svg"));
+	mainVirtualCamButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/virtual_cam_on.svg", ":/fiji/media/virtual_cam_off.svg"));
 	mainVirtualCamButton->setCheckable(true);
 	mainVirtualCamButton->setChecked(false);
 
@@ -333,7 +333,7 @@ OutputDock::OutputDock(QWidget *parent) : QFrame(parent)
 			if (url != mainPlatformUrl) {
 				mainPlatformUrl = url;
 				mainPlatformIconLabel->setPixmap(
-					getPlatformIconFromEndpoint(url).pixmap(outputPlatformIconSize, outputPlatformIconSize));
+					fiji::view::platformIcon(url).pixmap(outputPlatformIconSize, outputPlatformIconSize));
 			}
 		}
 

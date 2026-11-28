@@ -1,5 +1,5 @@
-#include "../utils/icon.hpp"
 #include "canvas-clone-dock.hpp"
+#include "../view/icons.hpp"
 #include "canvas-dock.hpp"
 #include <obs-module.h>
 #include <QGroupBox>
@@ -141,7 +141,7 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 		projectorMenu->addSeparator();
 		projectorMenu->addAction(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Window")),
 					 [this] { OpenProjector(-1); });
-		menu.addAction(GetIconFromType(OBS_ICON_TYPE_IMAGE),
+		menu.addAction(fiji::view::imageIcon(),
 			       QString::fromUtf8(obs_frontend_get_locale_string("Screenshot")), this, [this] {
 				       auto source = obs_canvas_get_channel(canvas, 0);
 				       if (source) {

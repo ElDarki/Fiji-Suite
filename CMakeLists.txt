@@ -165,6 +165,8 @@ set(FIJI_CORE_SOURCES
   src/model/output-stats.hpp
   src/model/release-version.cpp
   src/model/release-version.hpp
+  src/model/stream-platforms.cpp
+  src/model/stream-platforms.hpp
   src/model/theme-files.cpp
   src/model/theme-files.hpp
   src/model/transitions.cpp
@@ -203,6 +205,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-filters.hpp
   src/obs/obs-look.cpp
   src/obs/obs-look.hpp
+  src/obs/obs-icons.cpp
+  src/obs/obs-icons.hpp
   src/obs/obs-captures.cpp
   src/obs/obs-captures.hpp
   src/obs/obs-live-scenes.cpp
@@ -215,6 +219,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-transitions.hpp
   src/view/text.cpp
   src/view/text.hpp
+  src/view/icons.cpp
+  src/view/icons.hpp
   src/view/restart-notice.cpp
   src/view/restart-notice.hpp
   src/view/transitions-dock.cpp
@@ -236,7 +242,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/utils/fiji-events.hpp
   src/view/color.cpp
   src/view/event-filter.cpp
-  src/utils/icon.cpp
   src/utils/obs-websocket.cpp
   src/view/widgets/accessible-alignment-cell.cpp
   src/view/widgets/accessible-alignment-selector.cpp
@@ -257,7 +262,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/visibility-checkbox.cpp
   src/view/color.hpp
   src/view/event-filter.hpp
-  src/utils/icon.hpp
   src/view/widgets/accessible-alignment-cell.hpp
   src/view/widgets/accessible-alignment-selector.hpp
   src/view/widgets/alignment-selector.hpp

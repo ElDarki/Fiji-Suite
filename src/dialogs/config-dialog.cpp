@@ -1,4 +1,6 @@
 #include "../decks/local-server.hpp"
+#include "../view/icons.hpp"
+#include "../model/stream-platforms.hpp"
 #include "../state/link-state.hpp"
 #include "../utils/fiji-events.hpp"
 #include <QLineEdit>
@@ -48,7 +50,6 @@
 #endif
 #include "../view/name-dialog.hpp"
 
-extern bool isTwitchServer(QString outputServer);
 
 template<typename T> std::string to_string_with_precision(const T a_value, const int n = 6)
 {
@@ -728,7 +729,7 @@ void OBSBasicSettings::AddCanvas(QFormLayout *canvasesLayout, obs_data_t *settin
 	auto canvas_title_layout = new QHBoxLayout;
 
 	//auto platformIconLabel = new QLabel;
-	//auto platformIcon = ConfigUtils::getPlatformIconFromEndpoint(QString::fromUtf8(obs_data_get_string(settings, "stream_server")));
+	//auto platformIcon = ConfigUtils::fiji::view::platformIcon(QString::fromUtf8(obs_data_get_string(settings, "stream_server")));
 	//platformIconLabel->setPixmap(platformIcon.pixmap(36, 36));
 	//canvas_title_layout->addWidget(platformIconLabel, 0);
 
@@ -1480,7 +1481,6 @@ void OBSBasicSettings::SetCreateType(const char *create_type)
 	}
 }
 
-QIcon getPlatformIconFromEndpoint(QString endpoint);
 
 void OBSBasicSettings::AddOutput(QFormLayout *outputsLayout, obs_data_t *settings, obs_data_array_t *outputs, bool isNew)
 {
@@ -1512,7 +1512,7 @@ void OBSBasicSettings::AddOutput(QFormLayout *outputsLayout, obs_data_t *setting
 	} else if (strcmp(output_type, "ffmpeg") == 0) {
 		iconLabel->setPixmap(QIcon(":/fiji/media/ffmpeg_off.svg").pixmap(36, 36));
 	} else {
-		auto platformIcon = getPlatformIconFromEndpoint(QString::fromUtf8(obs_data_get_string(settings, "stream_server")));
+		auto platformIcon = fiji::view::platformIcon(QString::fromUtf8(obs_data_get_string(settings, "stream_server")));
 		iconLabel->setPixmap(platformIcon.pixmap(36, 36));
 	}
 	output_title_layout->addWidget(iconLabel, 0);
@@ -2139,7 +2139,7 @@ void OBSBasicSettings::LoadOutputLayout(obs_data_t *settings, QFormLayout *outpu
 	    !streamServer.startsWith("srt://", Qt::CaseInsensitive) && !streamServer.startsWith("rist://", Qt::CaseInsensitive)) {
 		QComboBox *vodTrack = nullptr;
 		if (config_get_bool(obs_frontend_get_user_config(), "General", "EnableCustomServerVodTrack") ||
-		    isTwitchServer(streamServer)) {
+		    fiji::model::isTwitchServer(streamServer)) {
 			obs_data_set_default_int(settings, "vod_track", -1);
 			vodTrack = new QComboBox;
 			vodTrack->addItem(QString::fromUtf8(obs_frontend_get_locale_string("None")));

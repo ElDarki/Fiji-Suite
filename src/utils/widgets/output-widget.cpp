@@ -1,4 +1,5 @@
 #include "output-widget.hpp"
+#include "../../view/icons.hpp"
 #include <obs.hpp>
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -10,7 +11,6 @@
 #include <QRegularExpression>
 #include <QTime>
 #include "../../view/color.hpp"
-#include <src/utils/icon.hpp>
 #include <QContextMenuEvent>
 #include <QMenu>
 #include "../../view/name-dialog.hpp"
@@ -21,7 +21,6 @@
 #include <util/platform.h>
 
 extern obs_data_t *current_profile_config;
-extern bool isTwitchServer(QString outputServer);
 
 OutputWidget::OutputWidget(obs_data_t *output_data, QWidget *parent) : QFrame(parent), settings(output_data)
 {
@@ -81,7 +80,7 @@ OutputWidget::OutputWidget(obs_data_t *output_data, QWidget *parent) : QFrame(pa
 	if (output_type[0] == '\0' || strcmp(output_type, "stream") == 0) {
 		auto endpoint = QString::fromUtf8(obs_data_get_string(settings, "stream_server"));
 		auto platformIconLabel = new QLabel;
-		auto platformIcon = getPlatformIconFromEndpoint(endpoint);
+		auto platformIcon = fiji::view::platformIcon(endpoint);
 
 		platformIconLabel->setPixmap(platformIcon.pixmap(outputPlatformIconSize, outputPlatformIconSize));
 
@@ -90,7 +89,7 @@ OutputWidget::OutputWidget(obs_data_t *output_data, QWidget *parent) : QFrame(pa
 	outputLayout->addWidget(new QLabel(name), 1);
 
 	if (strcmp(output_type, "record") == 0) {
-		outputButton->setIcon(create2StateIcon(":/fiji/media/recording.svg", ":/fiji/media/record.svg"));
+		outputButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/recording.svg", ":/fiji/media/record.svg"));
 		outputButton->setToolTip(QString::fromUtf8(obs_module_text("Record")));
 
 		std::string splitName = "FijiSuiteSplit";
@@ -215,7 +214,7 @@ OutputWidget::OutputWidget(obs_data_t *output_data, QWidget *parent) : QFrame(pa
 
 		extraButton = new QPushButton;
 		extraButton->setCheckable(true);
-		extraButton->setIcon(create2StateIcon(":/fiji/media/backtrack_on.svg", ":/fiji/media/backtrack_off.svg"));
+		extraButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/backtrack_on.svg", ":/fiji/media/backtrack_off.svg"));
 		extraButton->setStyleSheet(QString::fromUtf8(
 			"QPushButton{min-width: 32px; padding-left: 0px; padding-right: 0px; border-top-left-radius: 0; border-bottom-left-radius: 0;}"));
 		extraButton->setToolTip(QString::fromUtf8(obs_module_text("SaveBacktrack")));
@@ -256,13 +255,13 @@ OutputWidget::OutputWidget(obs_data_t *output_data, QWidget *parent) : QFrame(pa
 		obs_data_array_release(extra_hotkey);
 
 	} else if (strcmp(output_type, "virtual_cam") == 0) {
-		outputButton->setIcon(create2StateIcon(":/fiji/media/virtual_cam_on.svg", ":/fiji/media/virtual_cam_off.svg"));
+		outputButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/virtual_cam_on.svg", ":/fiji/media/virtual_cam_off.svg"));
 		outputButton->setToolTip(QString::fromUtf8(obs_module_text("VirtualCamera")));
 	} else if (strcmp(output_type, "ffmpeg") == 0) {
-		outputButton->setIcon(create2StateIcon(":/fiji/media/ffmpeg_on.svg", ":/fiji/media/ffmpeg_off.svg"));
+		outputButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/ffmpeg_on.svg", ":/fiji/media/ffmpeg_off.svg"));
 		outputButton->setToolTip(QString::fromUtf8(obs_module_text("Ffmpeg")));
 	} else {
-		outputButton->setIcon(create2StateIcon(":/fiji/media/streaming.svg", ":/fiji/media/stream.svg"));
+		outputButton->setIcon(fiji::view::twoStateIcon(":/fiji/media/streaming.svg", ":/fiji/media/stream.svg"));
 		outputButton->setToolTip(QString::fromUtf8(obs_module_text("Stream")));
 	}
 	outputButton->setCheckable(true);

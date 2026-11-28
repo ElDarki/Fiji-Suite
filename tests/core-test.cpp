@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/stream-platforms.hpp"
 #include "../src/model/captures.hpp"
 #include "../src/controller/capture-controller.hpp"
 #include "../src/obs/capture-port.hpp"
@@ -1292,6 +1293,20 @@ static void test_output_sequence()
 	CHECK(!outputs.tried.contains("output:D"));
 }
 
+// ---- streaming platforms ---------------------------------------------------------------------------------------
+static void test_stream_platforms()
+{
+	CHECK(model::isTwitchServer("rtmp://live.twitch.tv/app"));
+	CHECK(model::isTwitchServer("rtmps://ingest.global-contribute.live-video.net/app"));
+	CHECK(!model::isTwitchServer("rtmp://a.rtmp.youtube.com/live2"));
+	CHECK(model::platformOf("rtmp://a.rtmp.youtube.com/live2") == "youtube");
+	CHECK(model::platformOf("rtmps://fa723fc1b171.global-contribute.live-video.net/app") == "kick");
+	CHECK(model::platformOf("rtmp://push.tiktokcdn.com/x") == "tiktok");
+	CHECK(model::platformOf("rtmps://live-api-s.facebook.com:443/rtmp/") == "facebook");
+	CHECK(model::platformOf("rtmp://livepush.trovo.live/live/") == "trovo");
+	CHECK(model::platformOf("srt://my.own.server:9000") == "unknown");
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1308,6 +1323,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_stream_platforms();
 	test_captures();
 	test_live_scenes();
 	test_transitions();

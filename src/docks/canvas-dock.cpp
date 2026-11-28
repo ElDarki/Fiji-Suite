@@ -1,6 +1,6 @@
 #include "../view/name-dialog.hpp"
+#include "../view/icons.hpp"
 #include "../view/color.hpp"
-#include "../utils/icon.hpp"
 #include "../view/widgets/focus-scroll-spinbox.hpp"
 #include "../view/widgets/scene-list-widget-item.hpp"
 #include "../utils/widgets/source-tree.hpp"
@@ -3073,11 +3073,11 @@ void CanvasDock::AddSourceTypeToMenu(QMenu *popup, const char *source_type, cons
 	QString qname = QString::fromUtf8(name);
 	QAction *popupItem = new QAction(qname, popup);
 	if (strcmp(source_type, "scene") == 0) {
-		popupItem->setIcon(GetSceneIcon());
+		popupItem->setIcon(fiji::view::sceneIcon());
 	} else if (strcmp(source_type, "group") == 0) {
-		popupItem->setIcon(GetGroupIcon());
+		popupItem->setIcon(fiji::view::groupIcon());
 	} else {
-		popupItem->setIcon(GetIconFromType(obs_source_get_icon_type(source_type), source_type));
+		popupItem->setIcon(fiji::view::sourceTypeIcon(QString::fromUtf8(source_type)));
 	}
 	popupItem->setData(QString::fromUtf8(source_type));
 	QMenu *menu = new QMenu(popup);
@@ -5038,7 +5038,7 @@ bool CanvasDock::HandleMouseReleaseEvent(QMouseEvent *event)
 			a->setChecked(studioSwap);
 		}
 
-		popup.addAction(GetIconFromType(OBS_ICON_TYPE_IMAGE),
+		popup.addAction(fiji::view::imageIcon(),
 				QString::fromUtf8(obs_frontend_get_locale_string("Screenshot")), this, [this] {
 					auto s = obs_weak_source_get_source(source);
 					obs_frontend_take_source_screenshot(s);

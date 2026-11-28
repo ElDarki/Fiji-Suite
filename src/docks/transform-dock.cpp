@@ -1,5 +1,5 @@
-#include "../utils/icon.hpp"
 #include "../view/widgets/locked-checkbox.hpp"
+#include "../view/icons.hpp"
 #include "../view/widgets/visibility-checkbox.hpp"
 #include "../view/widgets/focus-scroll-spinbox.hpp"
 #include "properties-dock.hpp"
@@ -61,9 +61,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::EditCopy, generateEmojiQIcon(QString::fromUtf8("⧉"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::EditCopy, fiji::view::emojiIcon(QString::fromUtf8("⧉"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("⧉"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⧉"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.CopyTransform")), [this] {
 			if (!item)
@@ -102,9 +102,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		});
 	pasteAction = toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::EditPaste, generateEmojiQIcon(QString::fromUtf8("📋"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::EditPaste, fiji::view::emojiIcon(QString::fromUtf8("📋"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("📋"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("📋"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.PasteTransform")), [this] {
 			if (!item)
@@ -155,9 +155,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 	pasteAction->setEnabled(false);
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::SystemReboot, generateEmojiQIcon(QString::fromUtf8("↺"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::SystemReboot, fiji::view::emojiIcon(QString::fromUtf8("↺"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("↺"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("↺"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.ResetTransform")), [this] {
 			if (!item)
@@ -193,9 +193,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 	toolbar->addSeparator();
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::ObjectRotateLeft, generateEmojiQIcon(QString::fromUtf8("⭯"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::ObjectRotateLeft, fiji::view::emojiIcon(QString::fromUtf8("⭯"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("⭯"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⭯"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.Rotate90CCW")), [this] {
 			if (!item)
@@ -223,9 +223,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		}); // QIcon::ThemeIcon::ViewRestore
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::ObjectRotateRight, generateEmojiQIcon(QString::fromUtf8("⭮"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::ObjectRotateRight, fiji::view::emojiIcon(QString::fromUtf8("⭮"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("⭮"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⭮"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.Rotate90CW")), [this] {
 			if (!item)
@@ -253,9 +253,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		}); // QIcon::ThemeIcon::ViewRefresh
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::ViewRefresh, generateEmojiQIcon(QString::fromUtf8("⟳"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::ViewRefresh, fiji::view::emojiIcon(QString::fromUtf8("⟳"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("⟳"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⟳"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.Rotate180")), [this] {
 			if (!item)
@@ -283,7 +283,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		});
 	toolbar->addSeparator();
 	toolbar->addAction(
-		generateEmojiQIcon(QString::fromUtf8("⇄"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⇄"), c),
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.FlipHorizontal")), [this] {
 			if (!item)
 				return;
@@ -311,7 +311,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 				obs_data_get_json(rwrapper), false);
 		});
 	toolbar->addAction(
-		generateEmojiQIcon(QString::fromUtf8("⇅"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⇅"), c),
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.FlipVertical")), [this] {
 			if (!item)
 				return;
@@ -342,9 +342,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 	toolbar->addSeparator();
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::ZoomFitBest, generateEmojiQIcon(QString::fromUtf8("⛶"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::ZoomFitBest, fiji::view::emojiIcon(QString::fromUtf8("⛶"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("⛶"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⛶"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.FitToScreen")), [this] {
 			if (!item)
@@ -379,9 +379,9 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 		});
 	toolbar->addAction(
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
-		QIcon::fromTheme(QIcon::ThemeIcon::ViewFullscreen, generateEmojiQIcon(QString::fromUtf8("⤢"), c)),
+		QIcon::fromTheme(QIcon::ThemeIcon::ViewFullscreen, fiji::view::emojiIcon(QString::fromUtf8("⤢"), c)),
 #else
-		generateEmojiQIcon(QString::fromUtf8("⤢"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⤢"), c),
 #endif
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.StretchToScreen")), [this] {
 			if (!item)
@@ -415,7 +415,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 				obs_data_get_json(rwrapper), false);
 		});
 	toolbar->addAction(
-		generateEmojiQIcon(QString::fromUtf8("✥"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("✥"), c),
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.CenterToScreen")), [this] {
 			if (!item)
 				return;
@@ -473,7 +473,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 				obs_data_get_json(rwrapper), false);
 		});
 	toolbar->addAction(
-		generateEmojiQIcon(QString::fromUtf8("⬍"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⬍"), c),
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.VerticalCenter")), [this] {
 			if (!item)
 				return;
@@ -530,7 +530,7 @@ TransformDock::TransformDock(QWidget *parent) : QFrame(parent)
 				obs_data_get_json(rwrapper), false);
 		});
 	toolbar->addAction(
-		generateEmojiQIcon(QString::fromUtf8("⬌"), c),
+		fiji::view::emojiIcon(QString::fromUtf8("⬌"), c),
 		QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.Edit.Transform.HorizontalCenter")), [this] {
 			if (!item)
 				return;

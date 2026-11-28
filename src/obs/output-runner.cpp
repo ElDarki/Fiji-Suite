@@ -1,4 +1,5 @@
 #include "output-runner.hpp"
+#include "../model/stream-platforms.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -13,8 +14,6 @@
 #include <string>
 #include <vector>
 
-// The stream dialog's check for Twitch servers (src/dialogs/stream-output-dialog.cpp).
-bool isTwitchServer(QString outputServer);
 
 namespace fiji::obs {
 
@@ -447,7 +446,7 @@ bool OutputRunner::start(obs_data_t *settings)
 				auto vod_track = obs_data_get_int(settings, "vod_track");
 				if (vod_track >= 0 && vod_track != audio_track &&
 				    (config_get_bool(obs_frontend_get_user_config(), "General", "EnableCustomServerVodTrack") ||
-				     isTwitchServer(streamServer))) {
+				     fiji::model::isTwitchServer(streamServer))) {
 					if (aes) {
 						s = obs_data_create();
 						obs_data_apply(s, aes);

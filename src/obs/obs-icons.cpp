@@ -1,43 +1,44 @@
-#include "icon.hpp"
+#include "obs-icons.hpp"
 
 #include <obs-frontend-api.h>
-#include <QMainWindow>
-#include <QPainter>
+#include <obs.h>
 #include <util/platform.h>
+
+#include <QObject>
+#include <QVariant>
 #ifndef _WIN32
 #include <dlfcn.h>
 #endif
 
-QIcon GetSceneIcon()
+namespace fiji::obs {
+
+namespace {
+
+QObject *mainWindow()
 {
-	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
-	if (!main_window) {
-		return QIcon();
-	}
-	return main_window->property("sceneIcon").value<QIcon>();
+	return static_cast<QObject *>(obs_frontend_get_main_window());
 }
 
-QIcon GetGroupIcon()
+QIcon property(const char *name)
 {
-	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
-	if (!main_window) {
-		return QIcon();
-	}
-	return main_window->property("groupIcon").value<QIcon>();
+	auto window = mainWindow();
+	return window ? window->property(name).value<QIcon>() : QIcon();
 }
 
+// OBS's own functions for a plugin source type's dark and light icons, looked up once (they are not in every
+// libobs's headers).
 static bool obs_source_get_dark_icon_func_initialized = false;
 static const char *(*obs_source_get_dark_icon_func)(const char *id) = nullptr;
 static bool obs_source_get_light_icon_func_initialized = false;
 static const char *(*obs_source_get_light_icon_func)(const char *id) = nullptr;
 
-QIcon GetIconFromType(enum obs_icon_type icon_type, const char *id)
+
+QIcon iconOf(enum obs_icon_type icon_type, const char *id)
 {
-	const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
+	const auto main_window = mainWindow();
 	if (!main_window) {
 		return QIcon();
 	}
-
 	switch (icon_type) {
 	case OBS_ICON_TYPE_IMAGE:
 		return main_window->property("imageIcon").value<QIcon>();
@@ -120,49 +121,27 @@ QIcon GetIconFromType(enum obs_icon_type icon_type, const char *id)
 	}
 }
 
-extern bool isTwitchServer(QString outputServer);
+} // namespace
 
-QIcon getPlatformIconFromEndpoint(QString endpoint)
+QIcon sceneIcon()
 {
-
-	if (isTwitchServer(endpoint)) { // twitch
-		return QIcon(":/fiji/media/twitch.png");
-	} else if (endpoint.contains(QString::fromUtf8(".youtube.com"))) { // youtube
-		return QIcon(":/fiji/media/youtube.png");
-	} else if (endpoint.contains(QString::fromUtf8("fa723fc1b171.global-contribute.live-video.net"))) { // kick
-		return QIcon(":/fiji/media/kick.png");
-	} else if (endpoint.contains(QString::fromUtf8(".tiktokcdn"))) { // tiktok
-		return QIcon(":/fiji/media/tiktok.png");
-	} else if (endpoint.contains(QString::fromUtf8(".pscp.tv"))) { // twitter
-		return QIcon(":/fiji/media/twitter.png");
-	} else if (endpoint.contains(QString::fromUtf8("livepush.trovo.live"))) { // trovo
-		return QIcon(":/fiji/media/trovo.png");
-	} else if (endpoint.contains(QString::fromUtf8(".facebook.com")) ||
-		   endpoint.contains(QString::fromUtf8(".fbcdn.net"))) { // facebook
-		return QIcon(":/fiji/media/facebook.png");
-	} else { // unknown
-		return QIcon(":/fiji/media/unknown.png");
-	}
+	return property("sceneIcon");
 }
 
-QIcon create2StateIcon(QString fileOn, QString fileOff)
+QIcon groupIcon()
 {
-	QIcon icon = QIcon(fileOff);
-	icon.addFile(fileOn, QSize(), QIcon::Normal, QIcon::On);
-	return icon;
+	return property("groupIcon");
 }
 
-QIcon generateEmojiQIcon(QString ch, QColor color)
+QIcon imageIcon()
 {
-	QPixmap pixmap(32, 32);
-	pixmap.fill(Qt::transparent);
-
-	QPainter painter(&pixmap);
-	QFont font = painter.font();
-	font.setPixelSize(32);
-	font.setBold(true);
-	painter.setFont(font);
-	painter.setPen(color);
-	painter.drawText(pixmap.rect(), Qt::AlignCenter, ch);
-	return QIcon(pixmap);
+	return iconOf(OBS_ICON_TYPE_IMAGE, nullptr);
 }
+
+QIcon sourceTypeIcon(const QString &sourceType)
+{
+	const QByteArray id = sourceType.toUtf8();
+	return iconOf(obs_source_get_icon_type(id.constData()), id.constData());
+}
+
+} // namespace fiji::obs

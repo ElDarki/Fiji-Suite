@@ -1,4 +1,5 @@
 #include "multiview-dock.hpp"
+#include "../view/icons.hpp"
 
 #include "canvas-clone-dock.hpp"
 #include "canvas-dock.hpp"
@@ -13,7 +14,6 @@
 #include <QMenu>
 #include <QScreen>
 #include <QStyle>
-#include <src/utils/icon.hpp>
 #include <src/utils/widgets/display-helpers.hpp>
 
 extern std::list<CanvasDock *> canvas_docks;
@@ -129,7 +129,7 @@ static QIcon output_icon(const fiji::model::Chip &s)
 	} else if (s.server.isEmpty()) {
 		return QIcon(QStringLiteral(":/fiji/media/stream.svg"));
 	}
-	return getPlatformIconFromEndpoint(s.server);
+	return fiji::view::platformIcon(s.server);
 }
 
 void CanvasTile::ApplyBorderStyle()
