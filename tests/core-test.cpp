@@ -25,6 +25,7 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/display-fit.hpp"
 #include "../src/model/stream-platforms.hpp"
 #include "../src/model/captures.hpp"
 #include "../src/controller/capture-controller.hpp"
@@ -1307,6 +1308,21 @@ static void test_stream_platforms()
 	CHECK(model::platformOf("srt://my.own.server:9000") == "unknown");
 }
 
+// ---- fitting a canvas into a preview ---------------------------------------------------------------------------
+static void test_display_fit()
+{
+	int x = 0, y = 0;
+	float scale = 0;
+	model::scaleAndCenter(1920, 1080, 960, 1080, x, y, scale); // a tall window: full width, centred vertically
+	CHECK(scale == 0.5f && x == 0 && y == 270);
+	model::scaleAndCenter(1080, 1920, 1920, 1080, x, y, scale); // a vertical canvas in a wide window
+	CHECK(qAbs(scale - 0.5625f) < 1e-6 && x == 657 && y == 0);
+	model::scaleAndCenter(1920, 1080, 1920, 1080, x, y, scale);
+	CHECK(scale == 1.0f && x == 0 && y == 0);
+	model::centerAtScale(1920, 1080, 1000, 1000, x, y, 0.25f);
+	CHECK(x == 260 && y == 365);
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1323,6 +1339,7 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_display_fit();
 	test_stream_platforms();
 	test_captures();
 	test_live_scenes();

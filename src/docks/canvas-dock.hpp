@@ -4,7 +4,7 @@
 #include "../obs/transition-port.hpp"
 #include <memory>
 #include "../utils/widgets/projector.hpp"
-#include "../utils/widgets/qt-display.hpp"
+#include "../app/obs-display-widget.hpp"
 #include "../utils/widgets/source-tree.hpp"
 #include "../view/widgets/switching-splitter.hpp"
 #include <graphics/matrix4.h>
@@ -60,7 +60,7 @@ private:
 	std::string canvas_name;
 	SwitchingSplitter *canvas_split = nullptr;
 	SwitchingSplitter *panel_split = nullptr;
-	OBSQTDisplay *preview;
+	fiji::app::ObsDisplayWidget *preview;
 	obs_data_t *settings = nullptr;
 
 	OBSSourceAutoRelease spacerLabel[4];
@@ -117,7 +117,7 @@ private:
 	bool studioMode = false;
 	obs_scene_t *programScene = nullptr;
 	OBSWeakSource previewShowing;
-	OBSQTDisplay *programDisplay = nullptr;
+	fiji::app::ObsDisplayWidget *programDisplay = nullptr;
 	QWidget *programPanel = nullptr;
 	QWidget *studioTransitionPanel = nullptr;
 	QLabel *previewLabel = nullptr;
@@ -249,7 +249,6 @@ private:
 	static void DrawRect(float thickness, vec2 scale);
 	static void DrawSquareAtPos(float x, float y, float pixelRatio);
 	static void DrawRotationHandle(gs_vertbuffer_t *circle, float rot, float pixelRatio);
-	static void GetScaleAndCenterPos(int baseCX, int baseCY, int windowCX, int windowCY, int &x, int &y, float &scale);
 	static vec2 GetItemSize(obs_sceneitem_t *item);
 	static vec3 GetTransformedPos(float x, float y, const matrix4 &mat);
 	static obs_source_t *CreateLabel(float pixelRatio, int i);

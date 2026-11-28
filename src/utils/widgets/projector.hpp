@@ -1,13 +1,13 @@
 #pragma once
 
 #include <obs.hpp>
-#include "qt-display.hpp"
+#include "../../app/obs-display-widget.hpp"
 #include <src/docks/canvas-dock.hpp>
 
 bool IsAlwaysOnTop(QWidget *window);
 void SetAlwaysOnTop(QWidget *window, bool enable);
 
-class OBSProjector : public OBSQTDisplay {
+class OBSProjector : public fiji::app::ObsDisplayWidget {
 	Q_OBJECT
 
 private:

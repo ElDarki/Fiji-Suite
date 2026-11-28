@@ -1,4 +1,5 @@
 #include "canvas-clone-dock.hpp"
+#include "../model/display-fit.hpp"
 #include "../view/icons.hpp"
 #include "canvas-dock.hpp"
 #include <obs-module.h>
@@ -19,7 +20,7 @@ extern bool WindowPositionValid(QRect rect);
 
 CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 	: QFrame(parent),
-	  preview(new OBSQTDisplay(this)),
+	  preview(new fiji::app::ObsDisplayWidget(this)),
 	  settings(settings_)
 {
 	pthread_mutex_init(&replace_sources_mutex, nullptr);
@@ -130,11 +131,11 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 	preview->setSizePolicy(sizePolicy1);
 
 	preview->show();
-	connect(preview, &OBSQTDisplay::DisplayCreated,
+	connect(preview, &fiji::app::ObsDisplayWidget::DisplayCreated,
 		[this]() { obs_display_add_draw_callback(preview->GetDisplay(), DrawPreview, this); });
 
 	preview->setContextMenuPolicy(Qt::CustomContextMenu);
-	QObject::connect(preview, &OBSQTDisplay::customContextMenuRequested, [this] {
+	QObject::connect(preview, &QWidget::customContextMenuRequested, [this] {
 		QMenu menu(this);
 		auto projectorMenu = menu.addMenu(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Open.Preview")));
 		AddProjectorMenuMonitors(projectorMenu, this, SLOT(OpenPreviewProjector()));
@@ -358,7 +359,7 @@ void CanvasCloneDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 	int x, y;
 	float scale;
 
-	CanvasDock::GetScaleAndCenterPos(sourceCX, sourceCY, cx, cy, x, y, scale);
+	fiji::model::scaleAndCenter(sourceCX, sourceCY, cx, cy, x, y, scale);
 	//if (window->previewScale != scale)
 	//	window->previewScale = scale;
 	auto newCX = scale * float(sourceCX);

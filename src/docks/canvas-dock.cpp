@@ -1,4 +1,5 @@
 #include "../view/name-dialog.hpp"
+#include "../model/display-fit.hpp"
 #include "../view/icons.hpp"
 #include "../view/color.hpp"
 #include "../view/widgets/focus-scroll-spinbox.hpp"
@@ -45,7 +46,7 @@ bool fiji_events_wanted();
 
 CanvasDock::CanvasDock(obs_data_t *settings_, QWidget *parent)
 	: QFrame(parent),
-	  preview(new OBSQTDisplay(this)),
+	  preview(new fiji::app::ObsDisplayWidget(this)),
 	  settings(settings_),
 	  eventFilter(BuildEventFilter())
 {
@@ -167,7 +168,7 @@ CanvasDock::CanvasDock(obs_data_t *settings_, QWidget *parent)
 
 CanvasDock::CanvasDock(const char *canvas_name_, QWidget *parent)
 	: QFrame(parent),
-	  preview(new OBSQTDisplay(this)),
+	  preview(new fiji::app::ObsDisplayWidget(this)),
 	  eventFilter(BuildEventFilter()),
 	  canvas_name(canvas_name_)
 {
@@ -391,11 +392,11 @@ void CanvasDock::LoadUI()
 	auto programLabel = new QLabel(QString::fromUtf8(obs_module_text("StudioModeProgram")));
 	programLabel->setAlignment(Qt::AlignCenter);
 	programColumn->addWidget(programLabel);
-	programDisplay = new OBSQTDisplay(this);
+	programDisplay = new fiji::app::ObsDisplayWidget(this);
 	programDisplay->setObjectName(QStringLiteral("program"));
 	programDisplay->setMinimumSize(QSize(24, 24));
 	programDisplay->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-	connect(programDisplay, &OBSQTDisplay::DisplayCreated,
+	connect(programDisplay, &fiji::app::ObsDisplayWidget::DisplayCreated,
 		[this]() { obs_display_add_draw_callback(programDisplay->GetDisplay(), DrawProgram, this); });
 	programColumn->addWidget(programDisplay, 1);
 	programPanel->setLayout(programColumn);
@@ -419,7 +420,7 @@ void CanvasDock::LoadUI()
 	preview->installEventFilter(eventFilter.get());
 
 	preview->show();
-	connect(preview, &OBSQTDisplay::DisplayCreated,
+	connect(preview, &fiji::app::ObsDisplayWidget::DisplayCreated,
 		[this]() { obs_display_add_draw_callback(preview->GetDisplay(), DrawPreview, this); });
 
 	previewDisabledWidget = new QFrame;
@@ -1206,28 +1207,6 @@ void CanvasDock::LoadProjectors(obs_data_array_t *pa)
 	}
 }
 
-void CanvasDock::GetScaleAndCenterPos(int baseCX, int baseCY, int windowCX, int windowCY, int &x, int &y, float &scale)
-{
-	double windowAspect, baseAspect;
-	int newCX, newCY;
-
-	windowAspect = double(windowCX) / double(windowCY);
-	baseAspect = double(baseCX) / double(baseCY);
-
-	if (windowAspect > baseAspect) {
-		scale = float(windowCY) / float(baseCY);
-		newCX = int(double(windowCY) * baseAspect);
-		newCY = windowCY;
-	} else {
-		scale = float(windowCX) / float(baseCX);
-		newCX = windowCX;
-		newCY = int(float(windowCX) / baseAspect);
-	}
-
-	x = windowCX / 2 - newCX / 2;
-	y = windowCY / 2 - newCY / 2;
-}
-
 void CanvasDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 {
 	CanvasDock *window = static_cast<CanvasDock *>(data);
@@ -1256,7 +1235,7 @@ void CanvasDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 	int x, y;
 	float scale;
 
-	GetScaleAndCenterPos(sourceCX, sourceCY, cx, cy, x, y, scale);
+	fiji::model::scaleAndCenter(sourceCX, sourceCY, cx, cy, x, y, scale);
 	if (window->previewScale != scale) {
 		window->previewScale = scale;
 	}
@@ -2809,7 +2788,7 @@ void CanvasDock::DrawProgram(void *data, uint32_t cx, uint32_t cy)
 
 	int x, y;
 	float scale;
-	GetScaleAndCenterPos(sourceCX, sourceCY, cx, cy, x, y, scale);
+	fiji::model::scaleAndCenter(sourceCX, sourceCY, cx, cy, x, y, scale);
 
 	gs_viewport_push();
 	gs_projection_push();
@@ -4931,7 +4910,7 @@ vec2 CanvasDock::GetMouseEventPos(QMouseEvent *event)
 
 	auto size = preview->size();
 
-	GetScaleAndCenterPos(sourceCX, sourceCY, size.width(), size.height(), x, y, scale);
+	fiji::model::scaleAndCenter(sourceCX, sourceCY, size.width(), size.height(), x, y, scale);
 	//auto newCX = scale * float(sourceCX);
 	//auto newCY = scale * float(sourceCY);
 	float pixelRatio = GetDevicePixelRatio();

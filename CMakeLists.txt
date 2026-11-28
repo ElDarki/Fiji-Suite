@@ -146,6 +146,8 @@ set(FIJI_CORE_SOURCES
   src/model/deck-engine.hpp
   src/model/deck-model.cpp
   src/model/deck-model.hpp
+  src/model/display-fit.cpp
+  src/model/display-fit.hpp
   src/model/captures.cpp
   src/model/captures.hpp
   src/model/live-scenes.cpp
@@ -207,6 +209,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-look.hpp
   src/obs/obs-icons.cpp
   src/obs/obs-icons.hpp
+  src/obs/display.cpp
+  src/obs/display.hpp
+  src/obs/safe-areas.cpp
+  src/obs/safe-areas.hpp
   src/obs/obs-captures.cpp
   src/obs/obs-captures.hpp
   src/obs/obs-live-scenes.cpp
@@ -221,6 +227,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/text.hpp
   src/view/icons.cpp
   src/view/icons.hpp
+  src/view/display-widget.cpp
+  src/view/display-widget.hpp
+  src/app/obs-display-widget.cpp
+  src/app/obs-display-widget.hpp
   src/view/restart-notice.cpp
   src/view/restart-notice.hpp
   src/view/transitions-dock.cpp
@@ -258,7 +268,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/stream-key-input.cpp
   src/view/widgets/switching-splitter.cpp
   src/utils/widgets/projector.cpp
-  src/utils/widgets/qt-display.cpp
   src/view/widgets/visibility-checkbox.cpp
   src/view/color.hpp
   src/view/event-filter.hpp
@@ -277,7 +286,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/stream-key-input.hpp
   src/view/widgets/switching-splitter.hpp
   src/utils/widgets/projector.hpp
-  src/utils/widgets/qt-display.hpp
   src/view/widgets/visibility-checkbox.hpp)
 
 if(BUILD_OUT_OF_TREE)

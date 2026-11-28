@@ -14,7 +14,8 @@
 #include <QMenu>
 #include <QScreen>
 #include <QStyle>
-#include <src/utils/widgets/display-helpers.hpp>
+#include "../model/display-fit.hpp"
+#include "../obs/safe-areas.hpp"
 
 extern std::list<CanvasDock *> canvas_docks;
 extern std::list<CanvasCloneDock *> canvas_clone_docks;
@@ -34,7 +35,7 @@ CanvasTile::CanvasTile(obs_canvas_t *canvas_, const QString &dockName_, CanvasDo
 	  canvasDock(canvasDock_),
 	  mainCanvas(mainCanvas_),
 	  outputs(QString::fromUtf8(obs_canvas_get_name(canvas_)), mainCanvas_),
-	  display(new OBSQTDisplay(this)),
+	  display(new fiji::app::ObsDisplayWidget(this)),
 	  title(new QLabel(this)),
 	  chipsLayout(new QVBoxLayout)
 {
@@ -53,7 +54,7 @@ CanvasTile::CanvasTile(obs_canvas_t *canvas_, const QString &dockName_, CanvasDo
 
 	display->setMinimumSize(QSize(120, 68));
 	display->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-	connect(display, &OBSQTDisplay::DisplayCreated,
+	connect(display, &fiji::app::ObsDisplayWidget::DisplayCreated,
 		[this]() { obs_display_add_draw_callback(display->GetDisplay(), Draw, this); });
 	layout->addWidget(display, 1);
 
@@ -85,7 +86,7 @@ void CanvasTile::Draw(void *data, uint32_t cx, uint32_t cy)
 
 	int x, y;
 	float scale;
-	GetScaleAndCenterPos(ovi.base_width, ovi.base_height, cx, cy, x, y, scale);
+	fiji::model::scaleAndCenter(ovi.base_width, ovi.base_height, cx, cy, x, y, scale);
 
 	gs_viewport_push();
 	gs_projection_push();

@@ -5,6 +5,7 @@
 #include <QScreen>
 #include <QWindow>
 #include "projector.hpp"
+#include "../../model/display-fit.hpp"
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
@@ -12,28 +13,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
-
-static inline void GetScaleAndCenterPos(int baseCX, int baseCY, int windowCX, int windowCY, int &x, int &y, float &scale)
-{
-	double windowAspect, baseAspect;
-	int newCX, newCY;
-
-	windowAspect = double(windowCX) / double(windowCY);
-	baseAspect = double(baseCX) / double(baseCY);
-
-	if (windowAspect > baseAspect) {
-		scale = float(windowCY) / float(baseCY);
-		newCX = int(double(windowCY) * baseAspect);
-		newCY = windowCY;
-	} else {
-		scale = float(windowCX) / float(baseCX);
-		newCX = windowCX;
-		newCY = int(float(windowCX) / baseAspect);
-	}
-
-	x = windowCX / 2 - newCX / 2;
-	y = windowCY / 2 - newCY / 2;
-}
 
 static inline void startRegion(int vX, int vY, int vCX, int vCY, float oL, float oR, float oT, float oB)
 {
@@ -51,7 +30,7 @@ static inline void endRegion()
 
 OBSProjector::OBSProjector(obs_canvas_t *canvas_, obs_source_t *source_, int monitor,
 			   std::function<void(OBSProjector *projector)> deleteProjector_)
-	: OBSQTDisplay(nullptr, Qt::Window),
+	: fiji::app::ObsDisplayWidget(nullptr, Qt::Window),
 	  canvas(canvas_),
 	  source(source_),
 	  deleteProjector(deleteProjector_)
@@ -110,7 +89,7 @@ OBSProjector::OBSProjector(obs_canvas_t *canvas_, obs_source_t *source_, int mon
 		obs_display_set_background_color(GetDisplay(), 0x000000);
 	};
 
-	connect(this, &OBSQTDisplay::DisplayCreated, addDrawCallback);
+	connect(this, &fiji::app::ObsDisplayWidget::DisplayCreated, addDrawCallback);
 	//connect(App(), &QGuiApplication::screenRemoved, this,	&OBSProjector::ScreenRemoved);
 
 	//App()->IncrementSleepInhibition();
@@ -183,7 +162,7 @@ void OBSProjector::OBSRender(void *data, uint32_t cx, uint32_t cy)
 		targetCY = obs_source_get_height(source);
 	}
 
-	GetScaleAndCenterPos(targetCX, targetCY, cx, cy, x, y, scale);
+	fiji::model::scaleAndCenter(targetCX, targetCY, cx, cy, x, y, scale);
 
 	newCX = int(scale * float(targetCX));
 	newCY = int(scale * float(targetCY));
@@ -201,7 +180,7 @@ void OBSProjector::OBSRender(void *data, uint32_t cx, uint32_t cy)
 
 void OBSProjector::mousePressEvent(QMouseEvent *event)
 {
-	OBSQTDisplay::mousePressEvent(event);
+	fiji::app::ObsDisplayWidget::mousePressEvent(event);
 
 	if (event->button() == Qt::RightButton) {
 		QMenu popup(this);
@@ -323,7 +302,7 @@ void OBSProjector::ResizeToContent()
 	float scale;
 
 	QSize size = this->size();
-	GetScaleAndCenterPos(targetCX, targetCY, size.width(), size.height(), x, y, scale);
+	fiji::model::scaleAndCenter(targetCX, targetCY, size.width(), size.height(), x, y, scale);
 
 	newX = size.width() - (x * 2);
 	newY = size.height() - (y * 2);

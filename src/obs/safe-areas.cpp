@@ -15,43 +15,11 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ******************************************************************************/
 
-#pragma once
+#include "safe-areas.hpp"
 
-#include <graphics/vec4.h>
 #include <graphics/matrix4.h>
-
-static inline void GetScaleAndCenterPos(int baseCX, int baseCY, int windowCX, int windowCY, int &x, int &y, float &scale)
-{
-	double windowAspect, baseAspect;
-	int newCX, newCY;
-
-	windowAspect = double(windowCX) / double(windowCY);
-	baseAspect = double(baseCX) / double(baseCY);
-
-	if (windowAspect > baseAspect) {
-		scale = float(windowCY) / float(baseCY);
-		newCX = int(double(windowCY) * baseAspect);
-		newCY = windowCY;
-	} else {
-		scale = float(windowCX) / float(baseCX);
-		newCX = windowCX;
-		newCY = int(float(windowCX) / baseAspect);
-	}
-
-	x = windowCX / 2 - newCX / 2;
-	y = windowCY / 2 - newCY / 2;
-}
-
-static inline void GetCenterPosFromFixedScale(int baseCX, int baseCY, int windowCX, int windowCY, int &x, int &y, float scale)
-{
-	x = (int)((float(windowCX) - float(baseCX) * scale) / 2.0f);
-	y = (int)((float(windowCY) - float(baseCY) * scale) / 2.0f);
-}
-
-static inline QSize GetPixelSize(QWidget *widget)
-{
-	return widget->size() * widget->devicePixelRatioF();
-}
+#include <graphics/vec4.h>
+#include <obs.h>
 
 #define OUTLINE_COLOR 0xFFD0D0D0
 #define LINE_LENGTH 0.1f
@@ -61,9 +29,10 @@ static inline QSize GetPixelSize(QWidget *widget)
 #define GRAPHICS_SAFE_PERCENT 0.05f      // 5.0%
 #define FOURBYTHREE_SAFE_PERCENT 0.1625f // 16.25%
 
-static inline void InitSafeAreas(gs_vertbuffer_t **actionSafeMargin, gs_vertbuffer_t **graphicsSafeMargin,
-				 gs_vertbuffer_t **fourByThreeSafeMargin, gs_vertbuffer_t **leftLine, gs_vertbuffer_t **topLine,
-				 gs_vertbuffer_t **rightLine)
+namespace fiji::obs {
+
+void InitSafeAreas(gs_vertbuffer_t **actionSafeMargin, gs_vertbuffer_t **graphicsSafeMargin, gs_vertbuffer_t **fourByThreeSafeMargin,
+		   gs_vertbuffer_t **leftLine, gs_vertbuffer_t **topLine, gs_vertbuffer_t **rightLine)
 {
 	obs_enter_graphics();
 
@@ -112,7 +81,7 @@ static inline void InitSafeAreas(gs_vertbuffer_t **actionSafeMargin, gs_vertbuff
 	obs_leave_graphics();
 }
 
-static inline void RenderSafeAreas(gs_vertbuffer_t *vb, int cx, int cy)
+void RenderSafeAreas(gs_vertbuffer_t *vb, int cx, int cy)
 {
 	if (!vb)
 		return;
@@ -136,3 +105,5 @@ static inline void RenderSafeAreas(gs_vertbuffer_t *vb, int cx, int cy)
 
 	gs_matrix_pop();
 }
+
+} // namespace fiji::obs

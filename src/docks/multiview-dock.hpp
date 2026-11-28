@@ -12,7 +12,7 @@
 #include <QLabel>
 #include <QPointer>
 #include <QTimer>
-#include <src/utils/widgets/qt-display.hpp>
+#include "../app/obs-display-widget.hpp"
 
 class CanvasDock;
 
@@ -42,7 +42,7 @@ private:
 
 	void ApplyBorderStyle();
 
-	OBSQTDisplay *display;
+	fiji::app::ObsDisplayWidget *display;
 	QLabel *title;
 	QVBoxLayout *chipsLayout;
 	std::map<QString, Chip> chips;
