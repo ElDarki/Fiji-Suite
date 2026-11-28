@@ -238,6 +238,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/output-catalog.hpp
   src/obs/frontend-settings.cpp
   src/obs/frontend-settings.hpp
+  src/obs/canvas-editor.cpp
+  src/obs/canvas-editor.hpp
   src/obs/settings-catalog.cpp
   src/obs/settings-catalog.hpp
   src/obs/ffmpeg-catalog.cpp
