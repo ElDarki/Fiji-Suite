@@ -48,6 +48,10 @@ jobs:
           (( fail == 0 )) || exit 1
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - name: Importer tests
+        run: node tests/import.test.js
+      - name: Architecture rules
+        run: python3 tools/check-architecture.py
 
   windows:
     name: Windows x64
@@ -75,47 +79,6 @@ jobs:
           name: windows
           path: out/*
 
-  linux:
-    name: Linux x86_64 (Ubuntu 24.04)
-    needs: version
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install dependencies
-        run: |
-          sudo add-apt-repository --yes ppa:obsproject/obs-studio
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build pkg-config \
-            libgles2-mesa-dev libsimde-dev obs-studio qt6-base-dev qt6-base-private-dev libqt6svg6-dev \
-            libcurl4-openssl-dev
-      - name: Importer tests
-        run: node tests/import.test.js
-      - name: Architecture rules
-        run: python3 tools/check-architecture.py
-      - name: Build
-        run: |
-          cmake --preset ubuntu-x86_64 -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib
-          cmake --build build_x86_64 --parallel
-          cmake --install build_x86_64 --prefix "$PWD/stage"
-      - name: Unit and architecture tests
-        run: |
-          cmake --build build_x86_64 --parallel --target fiji-arch-test fiji-core-test decks-engine-test
-          ctest --test-dir build_x86_64 --output-on-failure
-      - name: Package
-        # Same layout as ~/.config/obs-studio/plugins/fiji-suite expects: bin/64bit and data.
-        run: |
-          so="$(find stage -name fiji-suite.so | head -n1)"
-          data="$(find stage -type d -path '*/obs-plugins/fiji-suite' | head -n1)"
-          [[ -n "$so" && -n "$data" ]] || { echo "::error::install did not produce fiji-suite.so and its data"; find stage; exit 1; }
-          mkdir -p pkg/fiji-suite/bin/64bit pkg/fiji-suite/data out
-          cp "$so" pkg/fiji-suite/bin/64bit/
-          cp -r "$data"/. pkg/fiji-suite/data/
-          tar -czf "out/fiji-suite-${{ needs.version.outputs.version }}-linux-x86_64.tar.gz" -C pkg fiji-suite
-      - uses: actions/upload-artifact@v7
-        with:
-          name: linux
-          path: out/*
-
   flatpak:
     name: Flatpak
     needs: version
@@ -136,6 +99,16 @@ jobs:
           mkdir -p out
           flatpak build-bundle --runtime repo "out/fiji-suite-${{ needs.version.outputs.version }}-linux-flatpak.flatpak" \
             com.obsproject.Studio.Plugin.FijiSuite stable
+      - name: Unit and architecture tests
+        # In the OBS runtime's SDK, against the same libobs and Qt the Flatpak is built with.
+        run: |
+          flatpak run --user --devel --filesystem="$GITHUB_WORKSPACE" --command=bash com.obsproject.Studio -c '
+            set -e
+            export CFLAGS=-Wno-error=deprecated-declarations CXXFLAGS=-Wno-error=deprecated-declarations
+            cmake -S "$GITHUB_WORKSPACE" -B "$GITHUB_WORKSPACE/build_tests" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+              -DCMAKE_PREFIX_PATH=/app -DCMAKE_INSTALL_LIBDIR=lib -DQT_VERSION=6 -DENABLE_FRONTEND_API=OFF -DENABLE_QT=OFF
+            cmake --build "$GITHUB_WORKSPACE/build_tests" --target fiji-arch-test fiji-core-test decks-engine-test
+            ctest --test-dir "$GITHUB_WORKSPACE/build_tests" --output-on-failure'
       - uses: actions/upload-artifact@v7
         with:
           name: flatpak
@@ -144,7 +117,7 @@ jobs:
   release:
     name: Publish release
     if: github.ref_type == 'tag'
-    needs: [version, windows, linux, flatpak]
+    needs: [version, windows, flatpak]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

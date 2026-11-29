@@ -14,6 +14,7 @@ namespace fiji::bridge {
 namespace {
 
 const int kDroppedEveryMs = 15000;
+const int kHelloTimeoutMs = 10000; // contract section 3.4
 const int kChatLimit = 480;
 
 QJsonObject only(const QJsonObject &from, const QStringList &fields)
@@ -44,6 +45,27 @@ BridgeAcl::BridgeAcl(controller::CommandDispatcher &dispatcher, state::LinkState
 	droppedTimer_.setInterval(kDroppedEveryMs);
 	connect(&droppedTimer_, &QTimer::timeout, this, &BridgeAcl::reportDroppedFrames);
 	droppedTimer_.start();
+	helloTimer_.setSingleShot(true);
+	helloTimer_.setInterval(kHelloTimeoutMs);
+	connect(&helloTimer_, &QTimer::timeout, this, &BridgeAcl::helloTimedOut);
+}
+
+void BridgeAcl::setHelloTimeout(int ms)
+{
+	helloTimer_.setInterval(ms);
+}
+
+// No HELLO back: the bot only knows contract 0 (older than 1.4.0). Like a major version mismatch, final.
+void BridgeAcl::helloTimedOut()
+{
+	if (linked_) {
+		return;
+	}
+	link_.failed(state::LinkReason::VersionMismatch,
+		     QStringLiteral("The bot did not answer the link handshake: it is older than bridge contract 1."));
+	if (refuse) {
+		refuse();
+	}
 }
 
 QStringList BridgeAcl::offeredCapabilities()
@@ -88,11 +110,13 @@ void BridgeAcl::onOpen()
 		helloId_ = hello.id;
 	}
 	sendEnvelope(hello);
+	QMetaObject::invokeMethod(this, [this] { helloTimer_.start(); }, Qt::QueuedConnection);
 }
 
 void BridgeAcl::onClosed()
 {
 	const bool wasLinked = linked_.exchange(false);
+	QMetaObject::invokeMethod(this, [this] { helloTimer_.stop(); }, Qt::QueuedConnection);
 	{
 		QMutexLocker lock(&mutex_);
 		accepted_.clear();
@@ -121,6 +145,7 @@ void BridgeAcl::onFrame(const QByteArray &frame)
 void BridgeAcl::handleHello(const Envelope &hello)
 {
 	const auto &p = hello.payload;
+	QMetaObject::invokeMethod(this, [this] { helloTimer_.stop(); }, Qt::QueuedConnection);
 	if (majorOf(hello.version) != majorOf(QString::fromLatin1(kContractVersion)) ||
 	    p.value("reject").toString() == QStringLiteral("version")) {
 		linked_ = false;

@@ -12,7 +12,7 @@ namespace {
 // contract first, then paste its block here.
 const char *const kCatalogueJson = R"json(
 {
-  "version": "1.2",
+  "version": "1.3",
   "types": ["COMMAND", "EVENT", "ACK", "HELLO", "SYNC_STATE"],
   "errors": ["BAD_REQUEST", "UNKNOWN_ACTION", "NOT_FOUND", "BUSY", "OBS_ERROR", "TIMEOUT", "NOT_LINKED"],
   "output_states": ["IDLE", "STARTING", "ACTIVE", "RECONNECTING", "STOPPING", "FAILED"],
