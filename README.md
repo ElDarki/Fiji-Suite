@@ -67,7 +67,7 @@ Fiji Suite adds its own docks and menu items. It does not rearrange your OBS win
 ## Requirements
 
 - OBS Studio 31.1 or newer.
-- Windows 10 or 11 (64-bit), or Linux (Flatpak OBS, or OBS from the official PPA on Ubuntu 24.04).
+- Windows 10 or 11 (64-bit), or Linux with the Flatpak OBS from Flathub.
 - macOS is not supported yet.
 
 ## Install
@@ -93,16 +93,6 @@ flatpak install --user fiji-suite-VERSION-linux-flatpak.flatpak
 
 If OBS is installed system-wide and that fails, run the same command with `sudo` and without `--user`.
 
-### Linux, OBS without Flatpak
-
-Built on Ubuntu 24.04 against the OBS from the official PPA. It may not load on other distributions; use
-Flatpak OBS there.
-
-```
-mkdir -p ~/.config/obs-studio/plugins
-tar -xzf fiji-suite-VERSION-linux-x86_64.tar.gz -C ~/.config/obs-studio/plugins
-```
-
 ### Updating
 
 Close OBS and install the new version the same way, over the old one. Your canvases, outputs and decks are
@@ -112,7 +102,6 @@ kept.
 
 - Windows: delete `C:\ProgramData\obs-studio\plugins\fiji-suite`.
 - Flatpak: `flatpak uninstall com.obsproject.Studio.Plugin.FijiSuite`.
-- Linux without Flatpak: delete `~/.config/obs-studio/plugins/fiji-suite`.
 
 ## Getting started
 
@@ -180,8 +169,8 @@ The version number lives in three files, which must agree: `version` in `buildsp
 1. Change the number in those three files and add a `## X.Y.Z` section to `CHANGELOG.md`.
 2. Commit, tag the commit `vX.Y.Z`, and push the commit and the tag.
 
-The GitHub workflow in `.github/workflows/release.yaml` then builds the Windows zip, the Linux tar.gz and
-the Flatpak, and publishes a GitHub release with those files and the changelog section. It stops without
+The GitHub workflow in `.github/workflows/release.yaml` then builds the Windows zip and the Flatpak,
+runs the tests, and publishes a GitHub release with those files and the changelog section. It stops without
 releasing if the tag, the three version numbers or the changelog do not match. A tag with a suffix, such as
 `v1.0.0-beta1`, is published as a pre-release. Every push to `main` runs the same builds without releasing.
 

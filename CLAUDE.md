@@ -10,7 +10,8 @@ Twitch bot (`../twitchbot`). `README.md` is the user guide; `docs/websocket.md`,
 ## Commands
 
 ```bash
-# Build (Linux, out of tree; needs OBS, Qt 6 and the obs-studio dev packages, see .github/workflows/release.yaml)
+# Build (Linux, out of tree; needs OBS, Qt 6 and the obs-studio dev packages. CI builds and tests in the OBS
+# Flatpak's SDK instead: see the Flatpak job in .github/workflows/release.yaml)
 cmake --preset ubuntu-x86_64
 cmake --build build_x86_64 --parallel
 
@@ -25,8 +26,8 @@ python3 tools/build-themes.py
 ```
 
 Releases: the version lives in `buildspec.json`, `data/manifest.json`, the Flatpak `metainfo.xml` and `CHANGELOG.md`
-(CMake refuses to configure when the first two differ). Pushing a `vX.Y.Z` tag makes CI build Windows, Linux and
-Flatpak and publish the release. Ask before committing, tagging or pushing.
+(CMake refuses to configure when the first two differ). Pushing a `vX.Y.Z` tag makes CI build Windows and Flatpak,
+run the tests and publish the release. Ask before committing, tagging or pushing.
 
 ## Architecture: MVC + State pattern. Read this before writing code.
 
