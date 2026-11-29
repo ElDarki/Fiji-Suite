@@ -95,8 +95,17 @@ If OBS is installed system-wide and that fails, run the same command with `sudo`
 
 ### Updating
 
-Close OBS and install the new version the same way, over the old one. Your canvases, outputs and decks are
-kept.
+When a new version is out, OBS shows a popup at start (turn the check off in the plugin's settings, or press
+Skip this version):
+
+- Windows: press **Install**. The popup downloads the release, checks its SHA-256, installs it and asks to restart
+  OBS. This works when the plugin is in `C:\ProgramData\obs-studio\plugins\fiji-suite`; otherwise it says so and
+  opens the release page.
+- Flatpak: press **Install**. The bundle is downloaded to your Downloads folder and checked; close OBS and run the
+  command the popup shows (`flatpak install --user …`).
+- Anywhere else, or by hand: close OBS and install the new version the same way, over the old one.
+
+Your canvases, outputs and decks are kept.
 
 ### Uninstalling
 

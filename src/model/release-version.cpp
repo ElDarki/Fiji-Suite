@@ -59,4 +59,65 @@ QString bareVersion(const QString &tag)
 	return tag.startsWith(QLatin1Char('v')) || tag.startsWith(QLatin1Char('V')) ? tag.mid(1) : tag;
 }
 
+ReleaseAsset pickAsset(const Release &release, UpdatePlatform platform)
+{
+	const QString stem = QStringLiteral("fiji-suite-") + bareVersion(release.tag);
+	QString wanted;
+	if (platform == UpdatePlatform::Windows) {
+		wanted = stem + QStringLiteral("-windows-x64.zip");
+	} else if (platform == UpdatePlatform::Flatpak) {
+		wanted = stem + QStringLiteral("-linux-flatpak.flatpak");
+	}
+	for (const auto &asset : release.assets) {
+		if (!wanted.isEmpty() && asset.name == wanted) {
+			return asset;
+		}
+	}
+	return {};
+}
+
+static bool isSha256(const QString &text)
+{
+	if (text.size() != 64) {
+		return false;
+	}
+	for (const QChar c : text) {
+		if (!((c >= QLatin1Char('0') && c <= QLatin1Char('9')) || (c >= QLatin1Char('a') && c <= QLatin1Char('f')))) {
+			return false;
+		}
+	}
+	return true;
+}
+
+QString sha256Of(const Release &release, const ReleaseAsset &asset)
+{
+	QString digest = asset.sha256.trimmed().toLower();
+	if (digest.startsWith(QStringLiteral("sha256:"))) {
+		digest = digest.mid(7);
+	}
+	if (isSha256(digest)) {
+		return digest;
+	}
+	for (const auto &line : release.notes.split(QLatin1Char('\n'))) {
+		const auto parts = line.simplified().split(QLatin1Char(' '));
+		if (parts.size() == 2 && QString(parts[1]).remove(QLatin1Char('*')) == asset.name && isSha256(parts[0].toLower())) {
+			return parts[0].toLower();
+		}
+	}
+	return {};
+}
+
+bool trustedDownload(const QString &url, const QString &prefix)
+{
+	return !prefix.isEmpty() && url.startsWith(prefix) && !url.contains(QStringLiteral("..")) &&
+	       !url.contains(QLatin1Char('?')) && !url.contains(QLatin1Char('#'));
+}
+
+QString flatpakInstallCommand(const QString &path)
+{
+	QString quoted = path;
+	quoted.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
+	return QStringLiteral("flatpak install --user '") + quoted + QLatin1Char('\'');
+}
+
 } // namespace fiji::model

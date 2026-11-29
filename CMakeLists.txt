@@ -213,6 +213,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-deck-steps.cpp
   src/obs/obs-deck-steps.hpp
   src/obs/github-releases.cpp
+  src/obs/update-installer.cpp
+  src/obs/update-installer.hpp
   src/obs/github-releases.hpp
   src/obs/obs-filters.cpp
   src/obs/obs-filters.hpp
