@@ -9,7 +9,7 @@
 #include <map>
 #include <string>
 
-// The profile's settings (fiji-suite.cpp).
+// The profile's settings (src/app/plugin.cpp).
 obs_data_t *fiji_profile_config();
 
 namespace fiji::obs {

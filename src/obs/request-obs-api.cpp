@@ -6,7 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-// The plugin's request table (src/utils/obs-websocket.cpp).
+// The plugin's request table (src/app/obs-websocket.cpp).
 bool fiji_call_request(const char *name, obs_data_t *request, obs_data_t *response);
 
 namespace fiji::obs {

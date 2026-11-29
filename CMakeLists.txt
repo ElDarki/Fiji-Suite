@@ -72,7 +72,7 @@ if(OS_WINDOWS)
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/fiji-suite.cpp
+  src/app/plugin.cpp
   src/obs/component-source.c
   resources.qrc
   src/version.h)
@@ -330,7 +330,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/app/fiji-events.hpp
   src/view/color.cpp
   src/view/event-filter.cpp
-  src/utils/obs-websocket.cpp
+  src/app/obs-websocket.cpp
   src/view/widgets/accessible-alignment-cell.cpp
   src/view/widgets/accessible-alignment-selector.cpp
   src/view/widgets/alignment-selector.cpp

@@ -14,7 +14,7 @@
 #include <QStyle>
 #include "../model/display-fit.hpp"
 
-// The outputs (fiji-suite.cpp).
+// The multiview's controller (set by the app).
 static fiji::controller::MultiviewController *controller = nullptr;
 
 static std::list<MultiviewDock *> multiviews;

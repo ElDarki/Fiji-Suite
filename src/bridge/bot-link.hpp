@@ -1,7 +1,7 @@
 #pragma once
 
 // BRIDGE: the optional link to a Fiji-chan bot, put together. The transport moves frames, the BridgeAcl translates
-// them, the LinkStateMachine says where the link stands. Built once by the plugin's composition (fiji-suite.cpp) on
+// them, the LinkStateMachine says where the link stands. Built once by the plugin's composition (src/app/plugin.cpp) on
 // the UI thread. With no address set nothing runs, and the plugin works on its own (STANDALONE).
 
 #include "bridge-acl.hpp"

@@ -8,8 +8,8 @@
 #include "../obs/canvas-scenes.hpp"
 #include "../version.h"
 #include "../bridge/bot-link.hpp"
-#include "../app/deck-server.hpp"
-#include "../app/fiji-events.hpp"
+#include "deck-server.hpp"
+#include "fiji-events.hpp"
 #include <obs-websocket-api.h>
 #include <obs-frontend-api.h>
 #include <obs.hpp>
@@ -66,7 +66,7 @@ extern fiji::view::OutputDock *output_dock;
 fiji::controller::OutputsController *fiji_outputs();
 // Runs fn on target's thread and waits (defined below).
 static void run_on_ui(QObject *target, const std::function<void()> &fn);
-// Live Scenes, from fiji-suite.cpp (the list lives in the model layer).
+// Live Scenes, from plugin.cpp (the list lives in the model layer).
 bool fiji_live_scenes_available();
 QJsonArray fiji_live_scenes_list();
 void fiji_live_scenes_change(const QString &scene, bool add);

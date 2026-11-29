@@ -9,5 +9,5 @@ Docks, dialogs and widgets (Qt Widgets), plus the deck web pages in `data/web/`.
   `CONNECTING`, never hidden, never an error.
 - Visual rules come from the style guide (Fiji Sun / Fiji Moon themes, `tools/build-themes.py`).
 
-The docks and dialogs from before this layout still live in `src/docks/`, `src/dialogs/` and `src/utils/widgets/`;
-they move here one at a time (see the legacy list in `tools/check-architecture.py`).
+Every dock, dialog and widget of the plugin lives here; widgets that draw an OBS picture are made by the app
+(`view::canvasPicture()`, `view::Projector::Open`, `app::CanvasPreview`).

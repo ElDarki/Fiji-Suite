@@ -21,7 +21,7 @@
 // The plugin's events (src/app/fiji-events.hpp, implemented by the app).
 void fiji_emit_event(const char *event, obs_data_t *data);
 bool fiji_events_wanted();
-// The profile's settings, for the components canvas's layout (fiji-suite.cpp).
+// The profile's settings, for the components canvas's layout (src/app/plugin.cpp).
 extern obs_data_t *current_profile_config;
 
 namespace fiji::obs {

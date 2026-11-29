@@ -2,7 +2,7 @@
 
 #include <obs.hpp>
 
-// The colour the user gave a canvas in the plugin's profile settings, or -1 (fiji-suite.cpp).
+// The colour the user gave a canvas in the plugin's profile settings, or -1 (src/app/plugin.cpp).
 long long fiji_canvas_color(const char *canvas_name);
 
 namespace fiji::obs {

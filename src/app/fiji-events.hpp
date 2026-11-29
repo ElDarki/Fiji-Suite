@@ -15,7 +15,7 @@ bool fiji_events_wanted();
 bool fiji_call_request(const char *name, obs_data_t *request, obs_data_t *response);
 
 // The bot link's state machine (src/state/), for views that show the link or disable Twitch-only controls; null
-// before OBS has finished loading. And the address setter. Both live in fiji-suite.cpp, the plugin's composition.
+// before OBS has finished loading. And the address setter. Both live in plugin.cpp, the plugin's composition.
 #include <QString>
 namespace fiji::state {
 class LinkStateMachine;
@@ -24,8 +24,8 @@ fiji::state::LinkStateMachine *fiji_link_state();
 void fiji_set_bot_address(const QString &address);
 
 // Runs a command through the plugin's dispatcher and returns its result (for the request table). Fails with
-// "not available" before OBS has loaded the plugin. Lives in fiji-suite.cpp.
+// "not available" before OBS has loaded the plugin. Lives in plugin.cpp.
 #include "../controller/command.hpp"
 fiji::controller::CommandResult fiji_command(const fiji::controller::Command &command);
-// Hands one of the plugin's events to its core (the output state machine). Lives in fiji-suite.cpp.
+// Hands one of the plugin's events to its core (the output state machine). Lives in plugin.cpp.
 void fiji_core_event(const char *event, obs_data_t *data);

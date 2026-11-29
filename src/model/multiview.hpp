@@ -2,7 +2,7 @@
 
 // MODEL layer: what the Multiview shows about each canvas, apart from its picture: which outputs it feeds, each
 // output's status line (idle, live for how long, reconnecting, bitrate, dropped frames) and whether the canvas is on
-// air. Qt Core only. The tiles that draw the canvases are still in src/docks/multiview-dock.cpp.
+// air. Qt Core only. The tiles are view::MultiviewDock's.
 
 #include <QList>
 #include <QMap>

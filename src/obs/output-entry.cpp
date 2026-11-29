@@ -10,7 +10,7 @@
 
 #include <string>
 
-// The plugin's events (src/utils/obs-websocket.cpp) and the canvas colours (fiji-suite.cpp).
+// The plugin's events (src/app/obs-websocket.cpp) and the canvas colours (src/app/plugin.cpp).
 void fiji_emit_event(const char *event, obs_data_t *data);
 bool fiji_events_wanted();
 long long fiji_canvas_color(const char *canvas_name);

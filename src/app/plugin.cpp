@@ -2,84 +2,84 @@
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
 #include <QCheckBox>
-#include "view/config-dialog.hpp"
-#include "obs/obs-scene-items.hpp"
+#include "../view/config-dialog.hpp"
+#include "../obs/obs-scene-items.hpp"
 #include <QPointer>
-#include "obs/settings-catalog.hpp"
-#include "obs/obs-hotkeys.hpp"
-#include "controller/settings-controller.hpp"
-#include "app/deck-server.hpp"
-#include "bridge/deck-server.hpp"
+#include "../obs/settings-catalog.hpp"
+#include "../obs/obs-hotkeys.hpp"
+#include "../controller/settings-controller.hpp"
+#include "deck-server.hpp"
+#include "../bridge/deck-server.hpp"
 #include <QDesktopServices>
 #include <QUrl>
-#include "view/name-dialog.hpp"
-#include "view/canvas-clone-dock.hpp"
-#include "view/canvas-dock.hpp"
-#include "app/canvas-docks.hpp"
-#include "obs/canvas-scenes.hpp"
-#include "view/multiview-dock.hpp"
-#include "view/picture.hpp"
-#include "app/obs-picture.hpp"
-#include "view/projector.hpp"
-#include "app/projectors.hpp"
-#include "controller/multiview-controller.hpp"
-#include "view/scenes-dock.hpp"
-#include "obs/followed-scenes.hpp"
-#include "view/sources-dock.hpp"
-#include "bridge/bot-link.hpp"
-#include "controller/command-dispatcher.hpp"
-#include "controller/deck-controller.hpp"
-#include "controller/outputs-controller.hpp"
-#include "controller/transform-controller.hpp"
-#include "controller/properties-controller.hpp"
-#include "controller/capture-controller.hpp"
-#include "controller/live-scenes-controller.hpp"
-#include "controller/transitions-controller.hpp"
-#include "controller/filters-controller.hpp"
-#include "controller/stats-controller.hpp"
-#include "controller/obs-command-handler.hpp"
-#include "controller/output-controller.hpp"
-#include "controller/update-checker.hpp"
-#include "model/deck-model.hpp"
-#include "model/captures.hpp"
-#include "model/live-scenes.hpp"
-#include "model/filters.hpp"
-#include "model/output-stats.hpp"
-#include "obs/obs-data-store.hpp"
-#include "obs/obs-deck-hotkeys.hpp"
-#include "obs/obs-deck-steps.hpp"
-#include "obs/obs-look.hpp"
-#include "obs/main-outputs.hpp"
-#include "obs/output-catalog.hpp"
-#include "obs/item-transformer.hpp"
-#include "obs/property-session.hpp"
-#include "obs/scene-selection.hpp"
-#include "obs/obs-captures.hpp"
-#include "obs/obs-live-scenes.hpp"
-#include "obs/obs-transitions.hpp"
-#include "obs/obs-filters.hpp"
-#include "obs/obs-stats.hpp"
-#include "obs/github-releases.hpp"
-#include "obs/request-obs-api.hpp"
-#include "state/deck-keys.hpp"
-#include "state/output-states.hpp"
-#include "view/restart-notice.hpp"
-#include "view/update-offer.hpp"
-#include "view/output-dock.hpp"
-#include "view/transform-dock.hpp"
-#include "view/properties-dock.hpp"
-#include "view/text.hpp"
-#include "view/icons.hpp"
-#include "obs/obs-icons.hpp"
-#include "view/capture-dock.hpp"
-#include "view/live-scenes-dock.hpp"
-#include "view/transitions-dock.hpp"
-#include "view/filters-dock.hpp"
-#include "view/stats-dock.hpp"
-#include "state/link-state.hpp"
-#include "app/fiji-events.hpp"
+#include "../view/name-dialog.hpp"
+#include "../view/canvas-clone-dock.hpp"
+#include "../view/canvas-dock.hpp"
+#include "canvas-docks.hpp"
+#include "../obs/canvas-scenes.hpp"
+#include "../view/multiview-dock.hpp"
+#include "../view/picture.hpp"
+#include "obs-picture.hpp"
+#include "../view/projector.hpp"
+#include "projectors.hpp"
+#include "../controller/multiview-controller.hpp"
+#include "../view/scenes-dock.hpp"
+#include "../obs/followed-scenes.hpp"
+#include "../view/sources-dock.hpp"
+#include "../bridge/bot-link.hpp"
+#include "../controller/command-dispatcher.hpp"
+#include "../controller/deck-controller.hpp"
+#include "../controller/outputs-controller.hpp"
+#include "../controller/transform-controller.hpp"
+#include "../controller/properties-controller.hpp"
+#include "../controller/capture-controller.hpp"
+#include "../controller/live-scenes-controller.hpp"
+#include "../controller/transitions-controller.hpp"
+#include "../controller/filters-controller.hpp"
+#include "../controller/stats-controller.hpp"
+#include "../controller/obs-command-handler.hpp"
+#include "../controller/output-controller.hpp"
+#include "../controller/update-checker.hpp"
+#include "../model/deck-model.hpp"
+#include "../model/captures.hpp"
+#include "../model/live-scenes.hpp"
+#include "../model/filters.hpp"
+#include "../model/output-stats.hpp"
+#include "../obs/obs-data-store.hpp"
+#include "../obs/obs-deck-hotkeys.hpp"
+#include "../obs/obs-deck-steps.hpp"
+#include "../obs/obs-look.hpp"
+#include "../obs/main-outputs.hpp"
+#include "../obs/output-catalog.hpp"
+#include "../obs/item-transformer.hpp"
+#include "../obs/property-session.hpp"
+#include "../obs/scene-selection.hpp"
+#include "../obs/obs-captures.hpp"
+#include "../obs/obs-live-scenes.hpp"
+#include "../obs/obs-transitions.hpp"
+#include "../obs/obs-filters.hpp"
+#include "../obs/obs-stats.hpp"
+#include "../obs/github-releases.hpp"
+#include "../obs/request-obs-api.hpp"
+#include "../state/deck-keys.hpp"
+#include "../state/output-states.hpp"
+#include "../view/restart-notice.hpp"
+#include "../view/update-offer.hpp"
+#include "../view/output-dock.hpp"
+#include "../view/transform-dock.hpp"
+#include "../view/properties-dock.hpp"
+#include "../view/text.hpp"
+#include "../view/icons.hpp"
+#include "../obs/obs-icons.hpp"
+#include "../view/capture-dock.hpp"
+#include "../view/live-scenes-dock.hpp"
+#include "../view/transitions-dock.hpp"
+#include "../view/filters-dock.hpp"
+#include "../view/stats-dock.hpp"
+#include "../state/link-state.hpp"
+#include "fiji-events.hpp"
 #include <obs-websocket-api.h>
-#include "version.h"
+#include "../version.h"
 #include <obs-frontend-api.h>
 #include <obs.hpp>
 #include <obs-module.h>
@@ -171,7 +171,7 @@ struct FiltersParts {
 static FiltersParts *filters = nullptr;
 static fiji::view::FiltersDock *filters_dock = nullptr;
 
-// For the Properties dock (src/docks/properties-dock.cpp), from any thread: show this source's filters, or stop.
+// For the Properties dock (src/view/properties-dock.cpp), from any thread: show this source's filters, or stop.
 void fiji_filters_show(OBSSource source)
 {
 	if (filters) {
@@ -223,7 +223,7 @@ static void live_scenes_program_changed()
 	}
 }
 
-// For obs-websocket (src/utils/obs-websocket.cpp).
+// For obs-websocket (src/app/obs-websocket.cpp).
 bool fiji_live_scenes_available()
 {
 	return live_scenes != nullptr;
@@ -322,7 +322,7 @@ struct TransitionsParts {
 static TransitionsParts *transitions = nullptr;
 static fiji::view::TransitionsDock *transitions_dock = nullptr;
 
-// For the Scenes dock (src/docks/scenes-dock.cpp): it switched canvas, or that canvas's transition changed.
+// For the Scenes dock (src/view/scenes-dock.cpp): it switched canvas, or that canvas's transition changed.
 void fiji_transitions_use_canvas(obs_canvas_t *canvas, CanvasDock *canvasDock)
 {
 	if (!transitions) {
