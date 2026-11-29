@@ -2,6 +2,14 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## 0.11.0
+
+- Updates: the "new version" popup can now install it. On Windows, Install downloads the release zip, checks it
+  against the release's SHA-256, puts it in place of the plugin's files and offers to restart OBS. In the Flatpak it
+  downloads the bundle to your Downloads folder (checked the same way) and shows the one command that installs it,
+  with a Copy button. Elsewhere, or when anything goes wrong, it opens the release page as before. Nothing is
+  downloaded until you press Install.
+
 ## 0.10.0
 
 - Transform dock: "Stretch to bounds" and "Scale to inner bounds only" (MaxOnly) were swapped; each now sets the

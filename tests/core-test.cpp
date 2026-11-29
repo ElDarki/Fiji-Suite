@@ -718,14 +718,15 @@ static void test_themes()
 // ---- the update check -----------------------------------------------------------------------------------
 class FakeFeed final : public obs::ReleaseFeed {
 public:
-	QString tag;
+	model::Release release;
 	int asked = 0;
-	void fetchLatest(std::function<void(const QString &)> done) override
+	void fetchLatest(std::function<void(const model::Release &)> done) override
 	{
 		asked++;
-		done(tag);
+		done(release);
 	}
 	void stop() override {}
+	QString downloadPrefix() const override { return "https://github.com/ElDarki/Fiji-Suite/releases/download/"; }
 };
 
 class FakeUpdateSettings final : public obs::UpdateSettings {
@@ -737,6 +738,43 @@ public:
 	void skipVersion(const QString &v) override { skipped = v; }
 };
 
+class FakeInstaller final : public obs::UpdateInstaller {
+public:
+	model::UpdatePlatform where = model::UpdatePlatform::Windows;
+	QString downloadError, installError;
+	QStringList calls;
+	model::UpdatePlatform platform() const override { return where; }
+	QString downloadFolder() const override { return "/dl"; }
+	void download(const QString &url, const QString &file, const QString &sha256, std::function<void(int)> progress,
+		      std::function<void(const QString &)> done) override
+	{
+		calls.append("download " + url.section('/', -1) + " " + file + " " + sha256.left(4));
+		progress(50);
+		done(downloadError);
+	}
+	QString install(const QString &zip) override
+	{
+		calls.append("install " + zip);
+		return installError;
+	}
+	void restartObs() override { calls.append("restart"); }
+	void cleanUp() override {}
+	void stop() override {}
+};
+
+static model::Release releaseOf(const QString &tag)
+{
+	const QString base = "https://github.com/ElDarki/Fiji-Suite/releases/download/" + tag + "/";
+	const QString bare = model::bareVersion(tag);
+	model::Release r{tag, {}, {}};
+	r.assets.append({"fiji-suite-" + bare + "-windows-x64.zip", base + "fiji-suite-" + bare + "-windows-x64.zip",
+			 "sha256:" + QString(64, 'a')});
+	r.assets.append({"fiji-suite-" + bare + "-linux-flatpak.flatpak", base + "fiji-suite-" + bare + "-linux-flatpak.flatpak",
+			 ""});
+	r.notes = "## SHA-256\n```\n" + QString(64, 'b') + "  fiji-suite-" + bare + "-linux-flatpak.flatpak\n```\n";
+	return r;
+}
+
 static void test_updates()
 {
 	CHECK(model::isNewer("v1.2.0", "1.1.9") && model::isNewer("1.10.0", "1.9.9") && !model::isNewer("1.2.0", "1.2.0"));
@@ -746,10 +784,11 @@ static void test_updates()
 
 	const auto outcomeOf = [](const QString &tag, FakeUpdateSettings &settings, QStringList *offers = nullptr) {
 		FakeFeed feed;
-		feed.tag = tag;
-		controller::UpdateChecker checker(feed, settings, "0.8.0");
+		feed.release = releaseOf(tag);
+		FakeInstaller installer;
+		controller::UpdateChecker checker(feed, settings, installer, "0.8.0");
 		QObject::connect(&checker, &controller::UpdateChecker::offerUpdate,
-				 [offers](const QString &latest, const QString &) { if (offers) offers->append(latest); });
+				 [offers](const QString &latest, const QString &, bool) { if (offers) offers->append(latest); });
 		checker.start();
 		checker.start(); // once per start
 		CHECK(feed.asked <= 1);
@@ -763,6 +802,105 @@ static void test_updates()
 	CHECK(outcomeOf("v0.9.0", settings) == "skipped" && outcomeOf("v0.9.1", settings) == "offered");
 	settings.on = false;
 	CHECK(outcomeOf("v0.9.1", settings) == "off");
+}
+
+static void test_update_assets()
+{
+	const auto release = releaseOf("v0.11.0");
+	const auto zip = model::pickAsset(release, model::UpdatePlatform::Windows);
+	const auto bundle = model::pickAsset(release, model::UpdatePlatform::Flatpak);
+	CHECK(zip.name == "fiji-suite-0.11.0-windows-x64.zip" && bundle.name == "fiji-suite-0.11.0-linux-flatpak.flatpak");
+	CHECK(model::pickAsset(release, model::UpdatePlatform::None).name.isEmpty());
+	CHECK(model::pickAsset(releaseOf("v0.11.0"), model::UpdatePlatform::Windows).url.endsWith("/v0.11.0/fiji-suite-0.11.0-windows-x64.zip"));
+	model::Release wrongVersion = release;
+	wrongVersion.tag = "v0.12.0"; // assets named for another version are not this release's
+	CHECK(model::pickAsset(wrongVersion, model::UpdatePlatform::Windows).name.isEmpty());
+
+	CHECK(model::sha256Of(release, zip) == QString(64, 'a'));    // GitHub's digest
+	CHECK(model::sha256Of(release, bundle) == QString(64, 'b')); // the release notes' sha256sum block
+	model::Release noSums = release;
+	noSums.notes.clear();
+	CHECK(model::sha256Of(noSums, bundle).isEmpty());
+	model::ReleaseAsset odd = zip;
+	odd.sha256 = "sha256:xyz";
+	CHECK(model::sha256Of(noSums, odd).isEmpty());
+
+	const QString prefix = "https://github.com/ElDarki/Fiji-Suite/releases/download/";
+	CHECK(model::trustedDownload(zip.url, prefix));
+	CHECK(!model::trustedDownload("https://github.com/someone/else/releases/download/v1/x.zip", prefix));
+	CHECK(!model::trustedDownload(prefix + "../../other/x.zip", prefix) && !model::trustedDownload(prefix + "v1/x.zip?a=b", prefix));
+	CHECK(!model::trustedDownload(zip.url, ""));
+
+	CHECK(model::flatpakInstallCommand("/home/a/Downloads/f.flatpak") == "flatpak install --user '/home/a/Downloads/f.flatpak'");
+	CHECK(model::flatpakInstallCommand("/home/it's/f.flatpak") == "flatpak install --user '/home/it'\\''s/f.flatpak'");
+}
+
+static void test_update_install()
+{
+	struct Run {
+		QStringList events;
+		QString outcome;
+		bool canInstall = false;
+		QStringList calls;
+	};
+	const auto run = [](model::UpdatePlatform where, std::function<void(model::Release &, FakeInstaller &)> tweak = {}) {
+		FakeFeed feed;
+		feed.release = releaseOf("v0.11.0");
+		FakeUpdateSettings settings;
+		FakeInstaller installer;
+		installer.where = where;
+		if (tweak) {
+			tweak(feed.release, installer);
+		}
+		Run r;
+		controller::UpdateChecker checker(feed, settings, installer, "0.10.0");
+		QObject::connect(&checker, &controller::UpdateChecker::offerUpdate,
+				 [&r](const QString &, const QString &, bool can) { r.canInstall = can; });
+		QObject::connect(&checker, &controller::UpdateChecker::installProgress,
+				 [&r](int p) { r.events.append(QString::number(p)); });
+		QObject::connect(&checker, &controller::UpdateChecker::installed, [&r] { r.events.append("installed"); });
+		QObject::connect(&checker, &controller::UpdateChecker::downloaded,
+				 [&r](const QString &file, const QString &command) { r.events.append(file + " | " + command); });
+		QObject::connect(&checker, &controller::UpdateChecker::installFailed,
+				 [&r](const QString &reason) { r.events.append("failed " + reason); });
+		checker.start();
+		checker.install();
+		r.outcome = checker.outcome();
+		r.calls = installer.calls;
+		return r;
+	};
+
+	auto win = run(model::UpdatePlatform::Windows);
+	CHECK(win.canInstall && win.outcome == "installed" && (win.events == QStringList{"50", "installed"}));
+	CHECK((win.calls == QStringList{"download fiji-suite-0.11.0-windows-x64.zip /dl/fiji-suite-0.11.0-windows-x64.zip aaaa",
+					 "install /dl/fiji-suite-0.11.0-windows-x64.zip"}));
+
+	auto flat = run(model::UpdatePlatform::Flatpak);
+	CHECK(flat.canInstall && flat.outcome == "downloaded" && flat.calls.size() == 1); // never installs itself
+	CHECK(flat.events.size() == 2 &&
+	      flat.events[1] == "/dl/fiji-suite-0.11.0-linux-flatpak.flatpak | flatpak install --user '/dl/fiji-suite-0.11.0-linux-flatpak.flatpak'");
+
+	auto other = run(model::UpdatePlatform::None);
+	CHECK(!other.canInstall && other.outcome == "install failed" && (other.events == QStringList{"failed unsupported"}));
+	CHECK(other.calls.isEmpty());
+
+	auto badSum = run(model::UpdatePlatform::Windows, [](model::Release &, FakeInstaller &i) { i.downloadError = "checksum"; });
+	CHECK(badSum.outcome == "install failed" && badSum.events.last() == "failed checksum");
+	CHECK(badSum.calls.size() == 1); // nothing installed after a bad download
+
+	auto locked = run(model::UpdatePlatform::Windows, [](model::Release &, FakeInstaller &i) { i.installError = "permission"; });
+	CHECK(locked.outcome == "install failed" && locked.events.last() == "failed permission");
+
+	auto noSum = run(model::UpdatePlatform::Flatpak, [](model::Release &r, FakeInstaller &) { r.notes.clear(); });
+	CHECK(!noSum.canInstall && (noSum.events == QStringList{"failed no checksum"}) && noSum.calls.isEmpty());
+
+	auto elsewhere = run(model::UpdatePlatform::Windows, [](model::Release &r, FakeInstaller &) {
+		r.assets[0].url = "https://example.com/fiji-suite-0.11.0-windows-x64.zip";
+	});
+	CHECK(!elsewhere.canInstall && (elsewhere.events == QStringList{"failed untrusted"}) && elsewhere.calls.isEmpty());
+
+	auto missing = run(model::UpdatePlatform::Windows, [](model::Release &r, FakeInstaller &) { r.assets.removeFirst(); });
+	CHECK(!missing.canInstall && (missing.events == QStringList{"failed unsupported"}));
 }
 
 // ---- Captures ----------------------------------------------------------------------------------------------
@@ -1513,6 +1651,8 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_update_assets();
+	test_update_install();
 	test_data();
 	test_output_info();
 	test_item_transform();

@@ -1,6 +1,7 @@
 #pragma once
 
 // ReleaseFeed over GitHub's API (libcurl, which ships with OBS), and UpdateSettings in OBS's user config.
+// FIJI_SUITE_UPDATE_API (an address of a release JSON, with its files next to it) stands in for GitHub when testing.
 
 #include "update-port.hpp"
 
@@ -17,8 +18,9 @@ public:
 	explicit GitHubReleases(QString userAgent, QObject *parent = nullptr);
 	~GitHubReleases() override;
 
-	void fetchLatest(std::function<void(const QString &tag)> done) override;
+	void fetchLatest(std::function<void(const model::Release &release)> done) override;
 	void stop() override;
+	QString downloadPrefix() const override;
 
 private:
 	QString userAgent_;

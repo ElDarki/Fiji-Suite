@@ -60,6 +60,7 @@
 #include "../obs/obs-filters.hpp"
 #include "../obs/obs-stats.hpp"
 #include "../obs/github-releases.hpp"
+#include "../obs/update-installer.hpp"
 #include "../obs/request-obs-api.hpp"
 #include "../state/deck-keys.hpp"
 #include "../state/output-states.hpp"
@@ -846,7 +847,8 @@ struct Core {
 				  [](const QString &line) { blog(LOG_INFO, "[Fiji Suite] %s", line.toUtf8().constData()); }};
 	fiji::obs::GitHubReleases releases{QStringLiteral("fiji-suite/" PROJECT_VERSION)};
 	fiji::obs::FrontendUpdateSettings updateSettings;
-	fiji::controller::UpdateChecker updates{releases, updateSettings, QStringLiteral(PROJECT_VERSION)};
+	fiji::obs::ObsUpdateInstaller installer{QStringLiteral("fiji-suite/" PROJECT_VERSION)};
+	fiji::controller::UpdateChecker updates{releases, updateSettings, installer, QStringLiteral(PROJECT_VERSION)};
 	QString mainScene; // for scene.program's "previous"
 
 	Core()
@@ -882,15 +884,38 @@ struct Core {
 			blog(LOG_INFO, "[Fiji Suite] Deck: %s", text.toUtf8().constData());
 			emit_text_event("deck_notification", text);
 		});
-		QObject::connect(&updates, &fiji::controller::UpdateChecker::offerUpdate, [this](const QString &latest, const QString &current) {
+		installer.cleanUp(); // what an earlier update left behind (the replaced DLL)
+		QObject::connect(&updates, &fiji::controller::UpdateChecker::offerUpdate,
+				 [this](const QString &latest, const QString &current, bool canInstall) {
 			const auto text = [](const char *key) { return QString::fromUtf8(obs_module_text(key)); };
 			blog(LOG_INFO, "[Fiji Suite] Version %s is available (this is %s)", latest.toUtf8().constData(),
 			     current.toUtf8().constData());
-			fiji::view::showUpdateOffer(static_cast<QWidget *>(obs_frontend_get_main_window()),
-						    {text("UpdateTitle"), text("UpdateText").arg(latest, current), text("UpdateInfo"),
-						     text("UpdateDownload"), text("UpdateSkip"), text("UpdateLater")},
-						    QStringLiteral("https://github.com/ElDarki/Fiji-Suite/releases/latest"),
-						    [this, latest] { updates.skip(latest); });
+			fiji::view::UpdateOfferTexts texts{text("UpdateTitle"), text("UpdateText").arg(latest, current),
+							   text(canInstall ? "UpdateInfoInstall" : "UpdateInfo"), text("UpdateDownload"),
+							   text("UpdateSkip"), text("UpdateLater"), text("UpdateInstall"),
+							   text("UpdateDownloading"), text("UpdateInstalled"), text("UpdateRestartNow"),
+							   text("UpdateFlatpakReady"), text("UpdateCopy"), text("UpdateClose"), {}};
+			texts.failed = [text](const QString &reason) {
+				const char *key = reason == "checksum"     ? "UpdateFailedChecksum"
+						  : reason == "permission" ? "UpdateFailedPermission"
+						  : reason == "download"   ? "UpdateFailedDownload"
+									   : "UpdateFailed";
+				return text(key);
+			};
+			auto offer = fiji::view::showUpdateOffer(
+				static_cast<QWidget *>(obs_frontend_get_main_window()), texts,
+				QStringLiteral("https://github.com/ElDarki/Fiji-Suite/releases/latest"), canInstall,
+				{[this, latest] { updates.skip(latest); }, [this] { updates.install(); }, [this] { updates.restartObs(); }});
+			QObject::connect(&updates, &fiji::controller::UpdateChecker::installProgress, offer,
+					 &fiji::view::UpdateOffer::setProgress);
+			QObject::connect(&updates, &fiji::controller::UpdateChecker::installed, offer,
+					 &fiji::view::UpdateOffer::showInstalled);
+			QObject::connect(&updates, &fiji::controller::UpdateChecker::downloaded, offer,
+					 &fiji::view::UpdateOffer::showDownloaded);
+			QObject::connect(&updates, &fiji::controller::UpdateChecker::installFailed, offer, [offer](const QString &reason) {
+				blog(LOG_WARNING, "[Fiji Suite] Installing the update failed: %s", reason.toUtf8().constData());
+				offer->showFailed(reason);
+			});
 		});
 		decks.start();
 	}
