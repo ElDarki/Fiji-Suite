@@ -51,7 +51,7 @@ QJsonObject ObsSnapshot::toJson() const
 	for (const auto &x : decks) {
 		d.append(QJsonObject{{"id", x.id}, {"name", x.name}, {"buttons", x.buttons}});
 	}
-	return QJsonObject{{"canvases", c}, {"outputs", o}, {"decks", d}, {"running", strings(running)}};
+	return QJsonObject{{"canvases", c}, {"outputs", o}, {"decks", d}, {"running", strings(running)}, {"on", strings(on)}};
 }
 
 ObsSnapshot ObsSnapshot::fromJson(const QJsonObject &json)
@@ -78,6 +78,7 @@ ObsSnapshot ObsSnapshot::fromJson(const QJsonObject &json)
 		s.decks.append(DeckSummary{x.value("id").toString(), x.value("name").toString(), x.value("buttons").toInt()});
 	}
 	s.running = strings(json.value("running"));
+	s.on = strings(json.value("on"));
 	return s;
 }
 

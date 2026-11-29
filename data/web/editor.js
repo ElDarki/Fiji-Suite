@@ -109,7 +109,6 @@
     const columns = Math.max(1, deck.columns || 5);
     const rows = Math.max(1, deck.rows || 3);
     Fiji.fitKeys(tray, columns, rows);
-    tray.style.backgroundColor = deck.color || "";
     const covered = new Set();
     for (const b of deck.buttons) {
       for (let x = b.x; x < b.x + (b.w || 1); x++) for (let y = b.y; y < b.y + (b.h || 1); y++) covered.add(`${x},${y}`);
@@ -147,7 +146,7 @@
       el("div", { class: "field-row" },
         row("Columns", field(deck, "columns", "number", null, drawGrid)),
         row("Rows", field(deck, "rows", "number", null, drawGrid)),
-        row("Tray colour", field(deck, "color", "color", null, drawGrid))),
+        row("Tab colour", field(deck, "color", "color", null, drawTabs))),
     ];
     if (selected) {
       const b = selected;
@@ -156,12 +155,16 @@
         el("h3", {}, "Key"),
         row("Label", field(b, "text", "long", null, drawGrid)),
         el("div", { class: "field-row" },
-          row("Colour", field(b, "color", "color", null, drawGrid)),
+          row("Tag colour", field(b, "color", "color", null, drawGrid)),
           row("Column", field(b, "x", "number", null, drawGrid)),
           row("Row", field(b, "y", "number", null, drawGrid))),
         el("div", { class: "field-row" },
           row("Width", field(b, "w", "number", null, drawGrid)),
           row("Height", field(b, "h", "number", null, drawGrid))),
+        row("Toggle: each press switches it on or off", field(b, "toggle", "bool", null, drawGrid)),
+        row("Press and hold to fire (risky keys)", field(b, "hold", "bool", null, drawGrid)),
+        el("div", { class: "hint" }, "A toggle runs Steps when it switches on and On release when it switches off, and fills teal while on. " +
+          "A hold key fires once held for a second, so a stray tap mid-stream does nothing."),
         row("Queue presses", field(b, "queueable", "bool")),
         row("Allow overlap", field(b, "overlappable", "bool")),
         el("div", { class: "hint" }, b.id ? `Id: ${b.id}. A hotkey for this key is in OBS: Settings → Hotkeys.` : "Its id and hotkey are made when the deck is saved."),
@@ -197,14 +200,14 @@
         type: "button",
         "aria-selected": deck && d.id === deck.id ? "true" : "false",
         onclick: () => open(d.id),
-      }, (deck && d.id === deck.id ? deck.name : d.name) || "Deck")),
+      }, Fiji.tabTag(deck && d.id === deck.id ? deck.color : d.color), (deck && d.id === deck.id ? deck.name : d.name) || "Deck")),
       deck && !deck.id ? el("button", { type: "button", "aria-selected": "true" }, deck.name || "New deck") : null,
       el("button", { type: "button", class: "add", onclick: newDeck }, Fiji.icon("plus"), "Deck")].filter(Boolean));
     document.getElementById("actions").replaceChildren(...[
       Fiji.moodButton(),
       el("button", { type: "button", class: "btn btn-ghost", onclick: () => document.getElementById("sammi-file").click() }, "Import from SAMMI"),
       deck ? el("button", { type: "button", class: "btn btn-danger", onclick: removeDeck }, Fiji.icon("trash"), "Delete deck") : null,
-      el("a", { class: "btn", href: "./", onclick: (e) => { if (!leaveOk()) e.preventDefault(); } }, Fiji.icon("back"), "Done")].filter(Boolean));
+      el("a", { class: "btn", href: Fiji.link("./"), onclick: (e) => { if (!leaveOk()) e.preventDefault(); } }, Fiji.icon("back"), "Done")].filter(Boolean));
     drawSaveBar();
   }
 

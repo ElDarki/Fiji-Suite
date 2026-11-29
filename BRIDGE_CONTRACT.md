@@ -2,7 +2,7 @@
 
 This file is the **Anti-Corruption Layer (ACL) contract** between the Fiji-chan bot (`twitchbot`) and the Fiji Suite
 OBS plugin (`fiji-suite`). The same file sits at the root of both repositories, byte for byte; a test in each repo
-checks it. Contract version: **1.3**.
+checks it. Contract version: **1.4**.
 
 ## 1. Purpose and boundaries
 
@@ -20,7 +20,7 @@ The plugin dials the bot: `wss://<bot>/m/obs/ws/<overlay token>` (or `ws://` on 
 text frame, JSON-RPC style:
 
 ```json
-{ "version": "1.3", "id": "6f1c…", "type": "COMMAND", "action": "scene.switch", "payload": { "scene": "BRB" } }
+{ "version": "1.4", "id": "6f1c…", "type": "COMMAND", "action": "scene.switch", "payload": { "scene": "BRB" } }
 ```
 
 | Field | Type | Rule |
@@ -70,13 +70,13 @@ dropped and logged once; it never closes the link.
 
 1. The plugin connects and sends first:
    ```json
-   { "version": "1.3", "id": "h-1", "type": "HELLO", "action": "link.hello",
+   { "version": "1.4", "id": "h-1", "type": "HELLO", "action": "link.hello",
      "payload": { "role": "plugin", "app": "fiji-suite", "app_version": "0.6.0",
                   "capabilities": ["scenes", "transitions", "outputs", "output.alerts", "decks", "decks.pages", "chat"] } }
    ```
 2. The bot answers with its own HELLO. `accepted` is the intersection of both lists, in the plugin's order:
    ```json
-   { "version": "1.3", "id": "h-1", "type": "HELLO", "action": "link.hello",
+   { "version": "1.4", "id": "h-1", "type": "HELLO", "action": "link.hello",
      "payload": { "role": "bot", "app": "fiji-chan", "app_version": "1.4.0",
                   "capabilities": ["scenes", "transitions", "outputs", "output.alerts", "decks", "decks.pages", "chat", "triggers"],
                   "accepted": ["scenes", "transitions", "outputs", "output.alerts", "decks", "decks.pages", "chat"] } }
@@ -117,7 +117,8 @@ removed or renamed, outputs added or removed, decks saved or deleted. A receiver
     "outputs":  [ { "output": "Twitch", "kind": "stream", "canvas": "Main", "group": "Main", "main": true,
                     "state": "ACTIVE", "uptime": 300, "dropped_frames": 0, "total_frames": 18000 } ],
     "decks":    [ { "id": "d1", "name": "Stream", "buttons": 15 } ],
-    "running":  ["b7"] } }
+    "running":  ["b7"],
+    "on":       ["b3"] } }
 ```
 
 `state` of an output is one of `IDLE`, `STARTING`, `ACTIVE`, `RECONNECTING`, `STOPPING`, `FAILED`.
@@ -125,6 +126,9 @@ removed or renamed, outputs added or removed, decks saved or deleted. A receiver
 Optional fields (1.1): `main` is true for OBS's own main canvas and for the outputs OBS itself owns (its stream,
 recording, replay buffer and virtual camera); left out means false. `uptime` is how many whole seconds an output has
 been active when the snapshot was taken; left out means 0.
+
+Optional field (1.4): `on` lists the toggle buttons that are switched on (a toggle button flips on and off with each
+press; plugin `docs/decks.md`). Left out means none is on.
 
 ## 5. Action catalogue
 
@@ -175,7 +179,7 @@ started; the bot works out the share dropped between two reports.
 | `deck.triggers` | COMMAND | B→P | `{}` | `{ "triggers": [...] }` |
 | `deck.fire` | COMMAND | B→P | `button`, `vars`? | `{}` |
 | `deck.changed` | EVENT | P→B | `{}` | n/a |
-| `deck.key` | EVENT | P→B | `button`, `running` | n/a |
+| `deck.key` | EVENT | P→B | `button`, `running`, `on`? (1.4: sent for a toggle button) | n/a |
 | `deck.notice` | EVENT | P→B | `text` | n/a |
 
 ### chat (`chat`)
@@ -190,7 +194,7 @@ Both ACLs and both test suites read this block. It must stay in step with the ta
 
 ```json bridge-contract
 {
-  "version": "1.3",
+  "version": "1.4",
   "types": ["COMMAND", "EVENT", "ACK", "HELLO", "SYNC_STATE"],
   "errors": ["BAD_REQUEST", "UNKNOWN_ACTION", "NOT_FOUND", "BUSY", "OBS_ERROR", "TIMEOUT", "NOT_LINKED"],
   "output_states": ["IDLE", "STARTING", "ACTIVE", "RECONNECTING", "STOPPING", "FAILED"],
@@ -202,7 +206,7 @@ Both ACLs and both test suites read this block. It must stay in step with the ta
     "state.sync":     {"type": "COMMAND", "dir": "both", "capability": null,
                        "payload": {"required": [], "optional": []}, "result": []},
     "state.snapshot": {"type": "SYNC_STATE", "dir": "P>B", "capability": null,
-                       "payload": {"required": [], "optional": ["canvases", "outputs", "decks", "running"]}},
+                       "payload": {"required": [], "optional": ["canvases", "outputs", "decks", "running", "on"]}},
     "scene.switch":   {"type": "COMMAND", "dir": "B>P", "capability": "scenes",
                        "payload": {"required": ["scene"], "optional": ["canvas"]}, "result": []},
     "transition.set": {"type": "COMMAND", "dir": "B>P", "capability": "transitions",
@@ -244,7 +248,7 @@ Both ACLs and both test suites read this block. It must stay in step with the ta
     "deck.changed":   {"type": "EVENT", "dir": "P>B", "capability": "decks",
                        "payload": {"required": [], "optional": []}},
     "deck.key":       {"type": "EVENT", "dir": "P>B", "capability": "decks",
-                       "payload": {"required": ["button", "running"], "optional": []}},
+                       "payload": {"required": ["button", "running"], "optional": ["on"]}},
     "deck.notice":    {"type": "EVENT", "dir": "P>B", "capability": "decks",
                        "payload": {"required": ["text"], "optional": []}},
     "chat.say":       {"type": "EVENT", "dir": "P>B", "capability": "chat",
@@ -295,3 +299,4 @@ release and noted in both changelogs.
 | 1.1 | 2026-11-23 | `transition.run`; `scene.switch` without `canvas` means the main canvas; `main` and `uptime` in SYNC_STATE; `all` as an output target; `output.dropped` cadence; how the bot tells contract 0 from 1.x. |
 | 1.2 | 2026-11-23 | The plugin may send a SYNC_STATE on its own when something changes that no event covers. |
 | 1.3 | 2026-11-29 | A bot that has not answered the plugin's HELLO within 10 s is treated as a major version mismatch. |
+| 1.4 | 2026-11-29 | Toggle buttons: `on` in `deck.key` and in SYNC_STATE says which are switched on. |

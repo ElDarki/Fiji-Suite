@@ -12,6 +12,7 @@
 #include "../src/model/local-store.hpp"
 #include "../src/obs/deck-port.hpp"
 #include "../src/state/deck-keys.hpp"
+#include "../src/state/deck-toggles.hpp"
 #include "../src/controller/obs-command-handler.hpp"
 #include "../src/controller/output-controller.hpp"
 #include "../src/model/output-targets.hpp"
@@ -94,6 +95,7 @@ public:
 			     model::OutputStatus{"TikTok", "rtmp", "Vertical", "Phones", false, false, false, 0, 0, 0}};
 		s.decks = {model::DeckSummary{"d1", "Stream", 15}};
 		s.running = {"b7"};
+		s.on = {"t1"};
 		return s;
 	}
 	obs::ObsCall record(const QString &call)
@@ -211,7 +213,7 @@ static void test_envelope()
 	e.action = "scene.switch";
 	e.payload = {{"scene", "BRB"}};
 	const auto back = bridge::Envelope::parse(e.serialise());
-	CHECK(back && back->type == e.type && back->id == "c-1" && back->payload == e.payload && back->version == "1.3");
+	CHECK(back && back->type == e.type && back->id == "c-1" && back->payload == e.payload && back->version == "1.4");
 	bridge::Envelope event;
 	event.action = "deck.changed";
 	CHECK(QJsonDocument::fromJson(event.serialise()).object().value("id").isNull());
@@ -288,7 +290,7 @@ static void test_acl()
 	const auto hello = wire.last("HELLO");
 	CHECK(hello.value("payload").toObject().value("capabilities").toArray().size() == 8);
 	CHECK(hello.value("payload").toObject().value("app_version").toString() == "0.6.0");
-	CHECK(hello.value("version").toString() == "1.3");
+	CHECK(hello.value("version").toString() == "1.4");
 
 	acl.onFrame(frame("COMMAND", "scene.switch", {{"scene", "BRB"}}, "early")); // before the handshake: dropped
 	settle();
@@ -308,6 +310,7 @@ static void test_acl()
 	const auto stream = snapshot.value("outputs").toArray().at(0).toObject();
 	CHECK(stream.value("state").toString() == "ACTIVE" && stream.value("uptime").toInt() == 90 && stream.value("main").toBool());
 	CHECK(snapshot.value("decks").toArray().size() == 1 && snapshot.value("running").toArray().at(0).toString() == "b7");
+	CHECK(snapshot.value("on").toArray().at(0).toString() == "t1"); // contract 1.4: toggle keys that are on
 
 	// commands -> the handler -> ACKs
 	acl.onFrame(frame("COMMAND", "scene.switch", {{"scene", "BRB"}, {"fade", true}}, "c-1"));
@@ -370,6 +373,9 @@ static void test_acl()
 	CHECK(wire.last("EVENT", "chat.say").value("payload").toObject().value("text").toString().size() == 480);
 	acl.onPluginEvent("button_state", {{"button", "b1"}, {"running", true}});
 	CHECK(wire.last("EVENT", "deck.key").value("payload").toObject().value("running").toBool());
+	CHECK(!wire.last("EVENT", "deck.key").value("payload").toObject().contains("on")); // not a toggle key
+	acl.onPluginEvent("button_state", {{"button", "t1"}, {"running", false}, {"on", true}});
+	CHECK(wire.last("EVENT", "deck.key").value("payload").toObject().value("on").toBool());
 	CHECK(wire.last("EVENT", "deck.key").value("id").isNull());
 	const int before = wire.count("SYNC_STATE", "state.snapshot");
 	acl.onPluginEvent("outputs_changed", {});
@@ -500,6 +506,14 @@ static QJsonObject button(const char *id, QJsonArray steps, QJsonArray triggers 
 	return {{"id", id}, {"text", id}, {"steps", steps}, {"triggers", triggers}};
 }
 
+static QJsonObject toggleButton(const char *id, QJsonArray on, QJsonArray off)
+{
+	auto b = button(id, on);
+	b.insert("toggle", true);
+	b.insert("release", off);
+	return b;
+}
+
 static void test_deck_model()
 {
 	MemoryStore store;
@@ -556,6 +570,22 @@ static void test_key_states()
 	CHECK(keys.state("b2") == KeyState::IDLE);
 }
 
+static void test_deck_toggles()
+{
+	state::DeckToggles toggles;
+	QStringList seen;
+	QObject::connect(&toggles, &state::DeckToggles::toggled,
+			 [&](const QString &b, bool on) { seen.append(b + (on ? "+" : "-")); });
+	toggles.set("t2", true);
+	toggles.set("t1", true);
+	toggles.set("t1", true); // already on: nothing changes
+	CHECK(toggles.isOn("t1") && (toggles.on() == QStringList{"t1", "t2"}));
+	toggles.forget("t1");
+	toggles.forget("nope");
+	toggles.clear();
+	CHECK((seen == QStringList{"t2+", "t1+", "t1-", "t2-"}) && toggles.on().isEmpty());
+}
+
 static void test_deck_controller()
 {
 	MemoryStore store;
@@ -565,12 +595,15 @@ static void test_deck_controller()
 			button("brb", QJsonArray{QJsonObject{{"type", "scene"}, {"scene", "BRB"}, {"at", 0}},
 						 QJsonObject{{"type", "chat"}, {"text", "brb, /$user$/!"}, {"at", 0}},
 						 QJsonObject{{"type", "notify"}, {"text", "on a break"}, {"at", 100}}}),
-			button("long", QJsonArray{QJsonObject{{"type", "wait"}, {"ms", 1000}}, QJsonObject{{"type", "scene"}, {"scene", "Live"}}})}}}}}});
+			button("long", QJsonArray{QJsonObject{{"type", "wait"}, {"ms", 1000}}, QJsonObject{{"type", "scene"}, {"scene", "Live"}}}),
+			toggleButton("mic", QJsonArray{QJsonObject{{"type", "scene"}, {"scene", "Muted"}}},
+				     QJsonArray{QJsonObject{{"type", "scene"}, {"scene", "Talking"}}})}}}}}});
 	model::DeckModel model(store);
 	state::DeckKeys keys;
+	state::DeckToggles toggles;
 	FakeSteps steps;
 	FakeHotkeys hotkeys;
-	controller::DeckController decks(model, keys, steps, hotkeys);
+	controller::DeckController decks(model, keys, toggles, steps, hotkeys);
 	qint64 clock = 0;
 	decks.setClock([&clock] { return clock; });
 	QStringList said, notes, changes;
@@ -579,7 +612,7 @@ static void test_deck_controller()
 	QObject::connect(&decks, &controller::DeckController::keyChanged,
 			 [&](const QString &b, bool r) { changes.append(b + (r ? "+" : "-")); });
 	decks.start();
-	CHECK(steps.monitoring && (hotkeys.registered == QStringList{"brb", "long"}));
+	CHECK(steps.monitoring && (hotkeys.registered == QStringList{"brb", "long", "mic"}));
 
 	const auto cmd = [](const char *action, QJsonObject payload, controller::CommandSource source = controller::CommandSource::Bridge) {
 		return controller::Command{QString::fromLatin1(action), payload, source, {}};
@@ -603,17 +636,34 @@ static void test_deck_controller()
 	CHECK(decks.handle(cmd("deck.stop", {{"button", "all"}})).ok && (steps.stopped == QStringList{"*"}));
 	CHECK(keys.state("long") == state::KeyState::IDLE);
 
+	// a toggle key: the first press runs its steps and switches it on, letting go does nothing, the next press runs
+	// its release list and switches it off
+	QStringList flips;
+	QObject::connect(&decks, &controller::DeckController::toggleChanged,
+			 [&](const QString &b, bool on) { flips.append(b + (on ? "+" : "-")); });
+	steps.ran.clear();
+	CHECK(decks.isToggle("mic") && !decks.isToggle("brb") && !decks.isOn("mic"));
+	CHECK(decks.handle(cmd("deck.press", {{"button", "mic"}})).ok && decks.isOn("mic"));
+	CHECK(decks.handle(cmd("deck.release", {{"button", "mic"}})).ok && decks.isOn("mic"));
+	CHECK(decks.handle(cmd("deck.state", {})).result.value("on").toArray().at(0).toString() == "mic");
+	CHECK(decks.handle(cmd("deck.fire", {{"button", "mic"}})).ok && !decks.isOn("mic")); // a trigger flips it too
+	CHECK((steps.ran == QStringList{"scene:Muted", "scene:Talking"}) && (flips == QStringList{"mic+", "mic-"}));
+	CHECK(decks.handle(cmd("deck.state", {})).result.value("on").toArray().isEmpty());
+	CHECK(decks.handle(cmd("deck.press", {{"button", "mic"}})).ok && decks.isOn("mic"));
+
 	// editing keeps what was bound in OBS and registers the hotkeys again
 	hotkeys.bound.insert("brb", QJsonArray{QJsonObject{{"key", "OBS_KEY_F1"}}});
 	auto deck = model.decks().at(0).toObject();
 	deck.insert("name", "Renamed");
 	const auto saved = decks.handle(cmd("deck.save", {{"deck", deck}}));
 	CHECK(saved.ok && saved.result.value("deck").toObject().value("name").toString() == "Renamed");
-	CHECK(hotkeys.unregistered >= 1 && (hotkeys.registered == QStringList{"brb", "long"}));
+	CHECK(hotkeys.unregistered >= 1 && (hotkeys.registered == QStringList{"brb", "long", "mic"}));
 	CHECK(store.saved.value("decks").value("decks").toArray().at(0).toObject().value("buttons").toArray().at(0).toObject().value("hotkey").toArray().size() == 1);
-	CHECK(decks.handle(cmd("deck.save", {})).code == "BAD_REQUEST" && (hotkeys.registered == QStringList{"brb", "long"}));
+	CHECK(decks.handle(cmd("deck.save", {})).code == "BAD_REQUEST" && (hotkeys.registered == QStringList{"brb", "long", "mic"}));
+	CHECK(decks.isOn("mic")); // still a toggle after the rename: it stays on
 	CHECK(decks.handle(cmd("deck.delete", {{"id", "zz"}})).code == "NOT_FOUND");
 	CHECK(decks.handle(cmd("deck.delete", {{"id", "d1"}})).ok && hotkeys.registered.isEmpty());
+	CHECK(!decks.isOn("mic") && (flips.last() == "mic-")); // its deck is gone: forgotten
 	CHECK(decks.handle(cmd("deck.list", {})).result.value("decks").toArray().isEmpty());
 
 	// the dispatcher's call runs it right away on its own thread
@@ -1645,6 +1695,7 @@ int main(int argc, char **argv)
 	test_handler_rejects_bad_payloads();
 	test_deck_model();
 	test_key_states();
+	test_deck_toggles();
 	test_deck_controller();
 	test_output_targets();
 	test_output_states();

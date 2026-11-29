@@ -291,8 +291,10 @@
 
 /* ==========================================================================
    The deck pages (board.html, editor.html), from the guide's "Deck (stream deck)" component: page tabs above a
-   tray of keys, Edit deck as the page's primary button, 96 px keys with a cel edge, a teal ring and dot on a key
-   that is running. data-mood on <html> picks Sun or Moon (fiji.js); without it the device's setting decides.
+   tray of keys on the look's ground, Edit deck as the page's primary button, 96 px keys with a cel edge, a key's own
+   colour as a tag on its top edge, a teal ring and dot on a key that is running, the teal fill (deck-key-on) on a
+   toggle key that is on, and a ring that fills on a press-and-hold key. data-mood on <html> picks Sun or Moon
+   (fiji.js); without it the device's setting decides.
    ========================================================================== */
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -388,6 +390,9 @@ input[type="color"] { width: 56px; padding: 3px; cursor: pointer; }
 .deck-tabs button:hover { background: var(--surface-2); color: var(--ink); }
 .deck-tabs button[aria-selected="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .deck-tabs button.add { display: inline-flex; align-items: center; gap: 6px; border: 1.5px dashed var(--control); }
+.deck-tabs button { display: inline-flex; align-items: center; gap: 8px; }
+/* a deck's own colour: a tag on its tab, never the tray */
+.tab-tag { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2.5px var(--border); }
 .deck-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* ---- the tray of keys ---- */
@@ -447,15 +452,33 @@ input[type="color"] { width: 56px; padding: 3px; cursor: pointer; }
 }
 .key:hover { transform: translateY(-1px); }
 .key:active, .key.pressed { transform: translateY(3px) var(--press); box-shadow: var(--cel-hi), 0 1px 0 var(--border); }
-/* a key with its own colour keeps it; its edge is a darker step of that colour */
-.key.has-color { border-color: transparent; box-shadow: var(--cel-hi), 0 4px 0 rgba(0, 0, 0, .28); }
-.key.has-color:active { box-shadow: var(--cel-hi), 0 1px 0 rgba(0, 0, 0, .28); }
+/* a key's own colour: a tag along its top edge; the key keeps the look's colours, so every state reads on it */
+.key.has-tag::before { content: ""; position: absolute; top: -1.5px; left: -1.5px; right: -1.5px; height: 7px; border-radius: var(--r-md) var(--r-md) 0 0; background: var(--key-tag); pointer-events: none; }
 .key.has-image .kl { padding: 2px 6px; border-radius: var(--r-xs); background: var(--surface); color: var(--ink); }
 /* running: the teal ring and a dot, never colour alone */
 .key .kdot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
 .key:not(.is-active) .kdot { display: none; }
 .key.is-active { border-color: var(--accent); box-shadow: var(--cel-hi), 0 4px 0 var(--accent-edge), 0 0 0 3px var(--accent-soft); }
-.key.has-color.is-active { box-shadow: var(--cel-hi), 0 4px 0 var(--accent-edge), 0 0 0 3px var(--accent); }
+/* a toggle key that is on: the teal fill (deck-key-on), and a check mark so it is never colour alone */
+.key .kcheck { position: absolute; top: 7px; left: 7px; width: 16px; height: 16px; display: none; }
+.key.is-on { border-color: var(--accent-edge); background-color: var(--accent); color: var(--on-accent); box-shadow: var(--cel-hi), 0 4px 0 var(--accent-edge); }
+.key.is-on:active, .key.is-on.pressed { box-shadow: var(--cel-hi), 0 1px 0 var(--accent-edge); }
+.key.is-on .kcheck { display: block; }
+.key.is-on .kdot { background: var(--on-accent); box-shadow: 0 0 0 2px var(--accent); }
+.key.is-on.is-active { box-shadow: var(--cel-hi), 0 4px 0 var(--accent-edge), 0 0 0 3px var(--accent-soft); }
+.key.is-on.has-image .kl { background: var(--accent); color: var(--on-accent); }
+/* press and hold (a risky key): "Hold" under the label; a ring fills round the key while it is held */
+.key .khint { font: 700 .62rem/1 var(--font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.key.is-on .khint { color: var(--on-accent); }
+.key.is-armed .khint { color: var(--accent-ink); }
+.key .khold {
+  position: absolute; inset: -6px; border-radius: calc(var(--r-md) + 6px); padding: 3px; pointer-events: none;
+  background: conic-gradient(var(--accent) calc(var(--hold, 0) * 1turn), transparent 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  opacity: 0; transition: opacity var(--dur-1) var(--ease-out);
+}
+.key.is-holding .khold { opacity: 1; }
 .key.is-off { opacity: .45; cursor: not-allowed; }
 /* editing: every key shows it can be changed; an empty slot is a dashed "add" */
 .keys.editing .key:not(.is-empty) { outline: 2px dashed var(--accent); outline-offset: 3px; }

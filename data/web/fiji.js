@@ -76,24 +76,46 @@ const Fiji = {
     return svg;
   },
 
-  // A deck key (the guide's .key). A key without its own colour keeps the page's (Sun or Moon) look.
+  // A deck key (the guide's .key), always in the page's (Sun or Moon) look: a key's own colour is a tag on its top
+  // edge, so the teal fill of a toggle that is on and the teal ring of a running key read on every key. A toggle key
+  // says whether it is on (aria-pressed, a check mark); a hold key shows "Hold" and a ring that fills while held.
   key(button, extra) {
     let style = "";
     let cls = "key";
-    if (button.color) {
-      style += `background-color:${button.color};color:${button.text_color || Fiji.readableOn(button.color)};`;
-      cls += " has-color";
-    } else if (button.text_color) {
-      style += `color:${button.text_color};`;
+    if (/^#[0-9a-f]{6}$/i.test(button.color || "")) {
+      style += `--key-tag:${button.color};`;
+      cls += " has-tag";
     }
     if (button.image) {
       style += `background-image:url("${encodeURI(button.image)}");`;
       cls += " has-image";
     }
+    if (button.toggle) cls += " is-toggle";
+    if (button.hold) cls += " is-hold";
+    const check = Fiji.icon("check");
+    check.classList.add("kcheck");
     const node = Fiji.el("button", { type: "button", class: cls + (extra ? " " + extra : ""), style, "data-id": button.id || "" },
       Fiji.el("span", { class: "kdot", "aria-hidden": "true" }),
-      Fiji.el("span", { class: "kl" }, button.text || ""));
+      button.toggle ? check : null,
+      button.hold ? Fiji.el("span", { class: "khold", "aria-hidden": "true" }) : null,
+      Fiji.el("span", { class: "kl" }, button.text || ""),
+      button.hold ? Fiji.el("span", { class: "khint" }, "Hold") : null);
     return node;
+  },
+
+  // A deck's colour: a small tag on its tab (the tray itself keeps the look's ground).
+  tabTag(color) {
+    if (!/^#[0-9a-f]{6}$/i.test(color || "")) return null;
+    return Fiji.el("span", { class: "tab-tag", style: `background:${color}`, "aria-hidden": "true" });
+  },
+
+  // Inside the bot's dashboard (a frame, "?embed"): the dashboard has the sun and moon switch and tells the frame
+  // when the mood changes. Links between the board and the editor keep the address's options.
+  embedded: new URLSearchParams(location.search).has("embed"),
+  link(path) {
+    const hash = path.indexOf("#");
+    const base = hash < 0 ? path : path.slice(0, hash);
+    return base + (Fiji.embedded ? location.search : "") + (hash < 0 ? "" : path.slice(hash));
   },
 
   // Places a key or a slot on the tray's grid. Cells count from 0.
@@ -157,20 +179,18 @@ const Fiji = {
     button.setAttribute("aria-label", label);
   },
   moodButton() {
+    if (Fiji.embedded) return null; // the dashboard's own switch drives the mood
     const button = Fiji.el("button", { class: "btn btn-ghost btn-icon mood-switch", type: "button",
                                        onclick: () => Fiji.setMood(Fiji.isMoon() ? "sun" : "moon", true) });
     Fiji.paintMoodButton(button);
     return button;
   },
-
-  // Black or white, whichever reads better on the given #rrggbb background.
-  readableOn(color) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(color || "");
-    if (!m) return "#ffffff";
-    const n = parseInt(m[1], 16);
-    const luminance = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
-    return luminance > 150 ? "#101014" : "#ffffff";
-  },
 };
 
 Fiji.startMood();
+if (Fiji.embedded) {
+  window.addEventListener("message", (event) => {
+    if (event.origin !== location.origin || !event.data || typeof event.data !== "object") return;
+    Fiji.setMood(event.data.mood); // ignores anything but "sun" and "moon"
+  });
+}

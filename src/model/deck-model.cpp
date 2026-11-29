@@ -49,6 +49,18 @@ bool DeckModel::hasButton(const QString &id) const
 	return false;
 }
 
+bool DeckModel::isToggle(const QString &id) const
+{
+	for (const auto &deck : decks_) {
+		for (const auto &button : deck.toObject().value(QStringLiteral("buttons")).toArray()) {
+			if (idOf(button) == id) {
+				return button.toObject().value(QStringLiteral("toggle")).toBool();
+			}
+		}
+	}
+	return false;
+}
+
 QJsonArray DeckModel::triggers() const
 {
 	QJsonArray all;

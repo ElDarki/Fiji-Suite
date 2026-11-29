@@ -10,7 +10,7 @@
 
 namespace fiji::bridge {
 
-inline constexpr const char *kContractVersion = "1.3";
+inline constexpr const char *kContractVersion = "1.4";
 inline constexpr int kAckTimeoutMs = 10000;
 
 enum class MessageType { COMMAND, EVENT, ACK, HELLO, SYNC_STATE };

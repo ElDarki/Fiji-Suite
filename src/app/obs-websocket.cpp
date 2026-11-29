@@ -1114,16 +1114,18 @@ static void vendor_request_stop_button(obs_data_t *request_data, obs_data_t *res
 	deck_request("deck.stop", {{"button", QString::fromUtf8(obs_data_get_string(request_data, "button"))}}, response_data);
 }
 
-// {"running": [{"button": id}], "keys": {id: state}} (obs_data arrays only hold objects)
+// {"running": [{"button": id}], "keys": {id: state}, "on": [{"button": id}]} (obs_data arrays only hold objects)
 static void vendor_request_get_deck_state(obs_data_t *, obs_data_t *response_data, void *)
 {
 	auto result = fiji_command({QStringLiteral("deck.state"), {}, fiji::controller::CommandSource::WebSocket, {}});
 	if (result.ok) {
-		QJsonArray running;
-		for (const auto &button : result.result.value("running").toArray()) {
-			running.append(QJsonObject{{"button", button}});
+		for (const char *list : {"running", "on"}) {
+			QJsonArray buttons;
+			for (const auto &button : result.result.value(QLatin1String(list)).toArray()) {
+				buttons.append(QJsonObject{{"button", button}});
+			}
+			result.result.insert(QLatin1String(list), buttons);
 		}
-		result.result.insert("running", running);
 	}
 	OBSDataAutoRelease out = obs_data_create_from_json(QJsonDocument(result.result).toJson(QJsonDocument::Compact).constData());
 	obs_data_apply(response_data, out);

@@ -63,6 +63,7 @@
 #include "../obs/update-installer.hpp"
 #include "../obs/request-obs-api.hpp"
 #include "../state/deck-keys.hpp"
+#include "../state/deck-toggles.hpp"
 #include "../state/output-states.hpp"
 #include "../view/restart-notice.hpp"
 #include "../view/update-offer.hpp"
@@ -840,9 +841,10 @@ struct Core {
 	fiji::obs::ObsDataStore store{fiji::obs::ObsDataStore::configFolder()};
 	fiji::model::DeckModel deckModel{store};
 	fiji::state::DeckKeys keys;
+	fiji::state::DeckToggles toggles;
 	fiji::obs::ObsDeckSteps steps;
 	fiji::obs::ObsDeckHotkeys hotkeys;
-	fiji::controller::DeckController decks{deckModel, keys, steps, hotkeys};
+	fiji::controller::DeckController decks{deckModel, keys, toggles, steps, hotkeys};
 	fiji::bridge::BotLink bot{dispatcher, link, QStringLiteral(PROJECT_VERSION),
 				  [](const QString &line) { blog(LOG_INFO, "[Fiji Suite] %s", line.toUtf8().constData()); }};
 	fiji::obs::GitHubReleases releases{QStringLiteral("fiji-suite/" PROJECT_VERSION)};
@@ -869,15 +871,22 @@ struct Core {
 		};
 		QObject::connect(&decks, &fiji::controller::DeckController::decksChanged,
 				 [] { fiji_emit_event("decks_changed", nullptr); });
-		QObject::connect(&decks, &fiji::controller::DeckController::keyChanged, [](const QString &button, bool running) {
+		// button_state: {button, running, on?}; "on" only for a toggle key (bridge contract 1.4)
+		const auto keyEvent = [this](const QString &button, bool running) {
 			if (!fiji_events_wanted()) {
 				return;
 			}
 			OBSDataAutoRelease data = obs_data_create();
 			obs_data_set_string(data, "button", button.toUtf8().constData());
 			obs_data_set_bool(data, "running", running);
+			if (decks.isToggle(button)) {
+				obs_data_set_bool(data, "on", decks.isOn(button));
+			}
 			fiji_emit_event("button_state", data);
-		});
+		};
+		QObject::connect(&decks, &fiji::controller::DeckController::keyChanged, keyEvent);
+		QObject::connect(&decks, &fiji::controller::DeckController::toggleChanged,
+				 [this, keyEvent](const QString &button, bool) { keyEvent(button, decks.isRunning(button)); });
 		QObject::connect(&decks, &fiji::controller::DeckController::say,
 				 [](const QString &text) { emit_text_event("say", text); });
 		QObject::connect(&decks, &fiji::controller::DeckController::notice, [](const QString &text) {
