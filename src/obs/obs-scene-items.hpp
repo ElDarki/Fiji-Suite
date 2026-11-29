@@ -60,6 +60,7 @@ public:
 	void addExisting(const QString &uuid) override;
 	void addNew(const QString &typeId) override;
 	QVector<model::SceneItem> selectedItems() override;
+	model::SceneItem topSelectedItem() override;
 	void removeItems(const QVector<model::SceneItem> &items) override;
 	void setOrder(model::SceneItem item, Order order) override;
 	void editTransform(model::SceneItem item) override;

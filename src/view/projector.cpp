@@ -35,6 +35,28 @@ void Projector::SetOptions(ProjectorOptions o)
 	options() = std::move(o);
 }
 
+bool Projector::CloseExisting()
+{
+	return options().closeExisting && options().closeExisting();
+}
+
+static Projector::Factory &factory()
+{
+	static Projector::Factory instance;
+	return instance;
+}
+
+void Projector::SetFactory(Factory f)
+{
+	factory() = std::move(f);
+}
+
+Projector *Projector::Open(const QString &canvasUuid, const QString &sourceUuid, int monitor,
+			   std::function<void(Projector *)> deleteProjector)
+{
+	return factory() ? factory()(canvasUuid, sourceUuid, monitor, std::move(deleteProjector)) : nullptr;
+}
+
 Projector::Projector(ProjectorTarget target_, int monitor, std::function<void(Projector *projector)> deleteProjector_)
 	: QWidget(nullptr, Qt::Window),
 	  target(std::move(target_)),

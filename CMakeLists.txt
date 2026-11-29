@@ -223,6 +223,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/controller/outputs-controller.cpp
   src/controller/outputs-controller.hpp
   src/controller/settings-controller.cpp
+  src/controller/canvas-controller.cpp
+  src/controller/canvas-controller.hpp
   src/controller/settings-controller.hpp
   src/obs/property-session.cpp
   src/obs/property-session.hpp
@@ -246,8 +248,11 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/scene-undo.hpp
   src/obs/obs-scene-items.hpp
   src/model/scene-items.hpp
+  src/model/canvas.hpp
   src/app/obs-picture.cpp
   src/app/projectors.cpp
+  src/app/canvas-preview.cpp
+  src/app/canvas-preview.hpp
   src/app/projectors.hpp
   src/app/obs-picture.hpp
   src/view/picture.cpp

@@ -18,6 +18,8 @@ using SceneItem = quintptr; // 0: none
 struct SceneItemInfo {
 	QString name;
 	QString sourceType; // the source's type id ("scene", "group", "image_source", ...)
+	QString sourceUuid;
+	bool requiresCanvas = false; // a canvas-bound source (a scene): projected by the plugin, not OBS
 	bool visible = false;
 	bool locked = false;
 	bool selected = false;
@@ -103,6 +105,7 @@ public:
 	virtual void addExisting(const QString &uuid) = 0;
 	virtual void addNew(const QString &typeId) = 0; // a new source, named after its type; opens its properties
 	virtual QVector<SceneItem> selectedItems() = 0; // in the shown scene, groups included
+	virtual SceneItem topSelectedItem() = 0;       // the first selected item of the shown scene
 	virtual void removeItems(const QVector<SceneItem> &items) = 0;
 	virtual void setOrder(SceneItem item, Order order) = 0;
 	virtual void editTransform(SceneItem item) = 0; // OBS's transform dialog

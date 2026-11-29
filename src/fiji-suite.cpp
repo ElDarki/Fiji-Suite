@@ -15,6 +15,7 @@
 #include "view/picture.hpp"
 #include "app/obs-picture.hpp"
 #include "view/projector.hpp"
+#include "app/projectors.hpp"
 #include "controller/multiview-controller.hpp"
 #include "docks/scenes-dock.hpp"
 #include "view/sources-dock.hpp"
@@ -1435,7 +1436,14 @@ bool obs_module_load(void)
 	});
 	fiji::view::Projector::SetOptions(
 		{[] { return config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "ProjectorAlwaysOnTop"); },
-		 [] { return config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "HideProjectorCursor"); }});
+		 [] { return config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "HideProjectorCursor"); },
+		 [] { return config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "CloseExistingProjectors"); }});
+	fiji::view::Projector::SetFactory([](const QString &canvasUuid, const QString &sourceUuid, int monitor,
+					     std::function<void(fiji::view::Projector *)> deleteProjector) {
+		OBSSourceAutoRelease source = sourceUuid.isEmpty() ? nullptr : obs_get_source_by_uuid(sourceUuid.toUtf8().constData());
+		OBSCanvasAutoRelease canvas = canvasUuid.isEmpty() ? nullptr : obs_get_canvas_by_uuid(canvasUuid.toUtf8().constData());
+		return fiji::app::openProjector(source ? nullptr : canvas.Get(), source, monitor, std::move(deleteProjector));
+	});
 	static fiji::controller::MultiviewController multiview_controller;
 	multiview_controller.canvases = [] {
 		QList<fiji::controller::MultiviewCanvas> list;

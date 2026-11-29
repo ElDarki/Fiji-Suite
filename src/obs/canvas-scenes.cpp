@@ -755,6 +755,11 @@ CanvasScenes::RenameResult CanvasScenes::renameScene(const QString &oldName, con
 	return RenameResult::Renamed;
 }
 
+void CanvasScenes::saveCollection()
+{
+	obs_frontend_save();
+}
+
 void CanvasScenes::setSceneOrder(std::function<QStringList()> order)
 {
 	d->sceneOrder = std::move(order);

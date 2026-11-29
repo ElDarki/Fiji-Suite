@@ -11,6 +11,7 @@
 // components canvas), which has a scene picker instead of a scene list and keeps its layout in the profile.
 
 #include "canvas-editor.hpp"
+#include "../model/canvas.hpp"
 
 #include <QObject>
 #include <QSize>
@@ -36,28 +37,11 @@ class CanvasScenes : public QObject {
 	Q_OBJECT
 
 public:
-	struct Scene {
-		QString name;
-		QString uuid;
-		bool active = false; // the scene the canvas showed when it was last saved
-	};
-	struct SceneOverride {
-		QString transition; // a transition of this canvas; empty: none
-		int duration = 300;
-		bool showInMultiview = true;
-	};
-	struct LinkCandidate {
-		QString name; // a main canvas scene
-		QString uuid;
-		bool linked = false; // links to the asked scene
-	};
-	struct SavedProjector {
-		QString sourceUuid; // empty: the canvas
-		int monitor = -1;
-		QByteArray geometry;
-		bool alwaysOnTop = false;
-		bool alwaysOnTopOverridden = false;
-	};
+	using Scene = model::CanvasScene;
+	using SceneOverride = model::SceneOverride;
+	using LinkCandidate = model::LinkCandidate;
+	using SavedProjector = model::SavedProjector;
+	using TransitionChoice = model::TransitionChoice;
 	enum class RenameResult { Renamed, Same, Taken };
 
 	// A Fiji canvas; takes the reference to `settings` (the canvas's entry in the profile).
@@ -107,6 +91,7 @@ public:
 	// The list's order, asked for when OBS saves (stores "order" and "canvas_active" in each scene).
 	void setSceneOrder(std::function<QStringList()> order);
 	void logScenes(const QStringList &order);
+	void saveCollection(); // asks OBS to save the scene collection (the list's order goes with it)
 
 	QStringList linkedSceneNames(); // this canvas's scenes a main canvas scene links to
 	QVector<LinkCandidate> linkCandidates(const QString &sceneName);
@@ -128,11 +113,6 @@ public:
 	QString currentTransition() const;
 	bool transitionConfigurable(const QString &name) const;
 	void setCurrentTransition(const QString &name);
-	struct TransitionChoice {
-		QString id; // a type id, or for OBS's own transitions its name
-		QString name;
-		bool enabled = true;
-	};
 	QVector<TransitionChoice> obsTransitionsToCopy() const; // OBS's transitions this canvas can copy
 	QVector<TransitionChoice> transitionTypes() const;      // types with settings, for a new one
 	QString copyObsTransition(const QString &name);         // returns the copy's name, or empty

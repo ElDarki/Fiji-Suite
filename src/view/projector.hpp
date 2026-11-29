@@ -29,6 +29,7 @@ struct ProjectorTarget {
 struct ProjectorOptions {
 	std::function<bool()> alwaysOnTop; // OBS's "projectors always on top"
 	std::function<bool()> hideCursor;  // OBS's "hide the cursor over projectors"
+	std::function<bool()> closeExisting; // OBS's "close projectors on the same monitor"
 };
 
 class Projector : public QWidget {
@@ -39,6 +40,13 @@ public:
 	~Projector() override;
 
 	static void SetOptions(ProjectorOptions options);
+	static bool CloseExisting();
+	// How views open one: a canvas's program (sourceUuid empty) or a source; set by the app.
+	using Factory = std::function<Projector *(const QString &canvasUuid, const QString &sourceUuid, int monitor,
+						  std::function<void(Projector *)> deleteProjector)>;
+	static void SetFactory(Factory factory);
+	static Projector *Open(const QString &canvasUuid, const QString &sourceUuid, int monitor,
+			       std::function<void(Projector *)> deleteProjector);
 	// One "monitor" action per screen, each with the screen's index in the "monitor" property.
 	static void AddMonitorMenu(QMenu *parent, QObject *target, const char *slot);
 

@@ -113,6 +113,8 @@ model::SceneItemInfo ObsSceneItems::info(SceneItem handle)
 	obs_source_t *source = obs_sceneitem_get_source(si);
 	info.name = QString::fromUtf8(obs_source_get_name(source));
 	info.sourceType = QString::fromUtf8(obs_source_get_id(source));
+	info.sourceUuid = QString::fromUtf8(obs_source_get_uuid(source));
+	info.requiresCanvas = (obs_source_get_output_flags(source) & OBS_SOURCE_REQUIRES_CANVAS) != 0;
 	info.visible = obs_sceneitem_visible(si);
 	info.locked = obs_sceneitem_locked(si);
 	info.selected = obs_sceneitem_selected(si);
@@ -566,6 +568,12 @@ QVector<SceneItem> ObsSceneItems::selectedItems()
 		obs_scene_enum_items(scene, collectSelected, &list);
 	}
 	return list;
+}
+
+SceneItem ObsSceneItems::topSelectedItem()
+{
+	obs_scene_t *scene = d->scene ? d->scene() : nullptr;
+	return scene ? handle(CanvasEditor::selectedItem(scene)) : 0;
 }
 
 void ObsSceneItems::removeItems(const QVector<SceneItem> &list)
