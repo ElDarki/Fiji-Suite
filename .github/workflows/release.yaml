@@ -107,6 +107,7 @@ jobs:
             export CFLAGS=-Wno-error=deprecated-declarations CXXFLAGS=-Wno-error=deprecated-declarations
             cmake -S "$GITHUB_WORKSPACE" -B "$GITHUB_WORKSPACE/build_tests" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
               -DCMAKE_PREFIX_PATH=/app -DCMAKE_INSTALL_LIBDIR=lib -DQT_VERSION=6 -DENABLE_FRONTEND_API=OFF -DENABLE_QT=OFF
+            cmake --build "$GITHUB_WORKSPACE/build_tests"
             cmake --build "$GITHUB_WORKSPACE/build_tests" --target fiji-arch-test fiji-core-test decks-engine-test
             ctest --test-dir "$GITHUB_WORKSPACE/build_tests" --output-on-failure'
       - uses: actions/upload-artifact@v7
