@@ -2,7 +2,7 @@
 
 This file is the **Anti-Corruption Layer (ACL) contract** between the Fiji-chan bot (`twitchbot`) and the Fiji Suite
 OBS plugin (`fiji-suite`). The same file sits at the root of both repositories, byte for byte; a test in each repo
-checks it. Contract version: **1.2**.
+checks it. Contract version: **1.3**.
 
 ## 1. Purpose and boundaries
 
@@ -20,7 +20,7 @@ The plugin dials the bot: `wss://<bot>/m/obs/ws/<overlay token>` (or `ws://` on 
 text frame, JSON-RPC style:
 
 ```json
-{ "version": "1.2", "id": "6f1c…", "type": "COMMAND", "action": "scene.switch", "payload": { "scene": "BRB" } }
+{ "version": "1.3", "id": "6f1c…", "type": "COMMAND", "action": "scene.switch", "payload": { "scene": "BRB" } }
 ```
 
 | Field | Type | Rule |
@@ -70,19 +70,22 @@ dropped and logged once; it never closes the link.
 
 1. The plugin connects and sends first:
    ```json
-   { "version": "1.2", "id": "h-1", "type": "HELLO", "action": "link.hello",
+   { "version": "1.3", "id": "h-1", "type": "HELLO", "action": "link.hello",
      "payload": { "role": "plugin", "app": "fiji-suite", "app_version": "0.6.0",
                   "capabilities": ["scenes", "transitions", "outputs", "output.alerts", "decks", "decks.pages", "chat"] } }
    ```
 2. The bot answers with its own HELLO. `accepted` is the intersection of both lists, in the plugin's order:
    ```json
-   { "version": "1.2", "id": "h-1", "type": "HELLO", "action": "link.hello",
+   { "version": "1.3", "id": "h-1", "type": "HELLO", "action": "link.hello",
      "payload": { "role": "bot", "app": "fiji-chan", "app_version": "1.4.0",
                   "capabilities": ["scenes", "transitions", "outputs", "output.alerts", "decks", "decks.pages", "chat", "triggers"],
                   "accepted": ["scenes", "transitions", "outputs", "output.alerts", "decks", "decks.pages", "chat"] } }
    ```
 3. Before both HELLOs nothing else may be sent; anything else is dropped. A HELLO arriving later restarts the
    negotiation.
+4. If the bot's HELLO has not arrived **10 seconds** after the plugin's, the bot does not speak contract 1.x (a bot
+   older than 1.4.0, which only knows contract 0). The plugin treats it like a major version mismatch: it closes the
+   link, stops retrying and tells the streamer to update the bot.
 4. Unknown capabilities are ignored, never errors. A side must not send a COMMAND or EVENT whose capability is not in
    `accepted`.
 
@@ -187,7 +190,7 @@ Both ACLs and both test suites read this block. It must stay in step with the ta
 
 ```json bridge-contract
 {
-  "version": "1.2",
+  "version": "1.3",
   "types": ["COMMAND", "EVENT", "ACK", "HELLO", "SYNC_STATE"],
   "errors": ["BAD_REQUEST", "UNKNOWN_ACTION", "NOT_FOUND", "BUSY", "OBS_ERROR", "TIMEOUT", "NOT_LINKED"],
   "output_states": ["IDLE", "STARTING", "ACTIVE", "RECONNECTING", "STOPPING", "FAILED"],
@@ -291,3 +294,4 @@ release and noted in both changelogs.
 | 1.0 | 2026-11-23 | First contract: envelope, HELLO with capabilities, SYNC_STATE, catalogue, contract-0 migration table. |
 | 1.1 | 2026-11-23 | `transition.run`; `scene.switch` without `canvas` means the main canvas; `main` and `uptime` in SYNC_STATE; `all` as an output target; `output.dropped` cadence; how the bot tells contract 0 from 1.x. |
 | 1.2 | 2026-11-23 | The plugin may send a SYNC_STATE on its own when something changes that no event covers. |
+| 1.3 | 2026-11-29 | A bot that has not answered the plugin's HELLO within 10 s is treated as a major version mismatch. |
