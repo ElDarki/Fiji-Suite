@@ -1,10 +1,8 @@
-#include "../../view/widgets/locked-checkbox.hpp"
-#include "../../view/icons.hpp"
-#include "obs-module.h"
 #include "source-tree.hpp"
-#include "../../view/widgets/visibility-checkbox.hpp"
-#include <obs.h>
-#include <obs-frontend-api.h>
+#include "icons.hpp"
+#include "text.hpp"
+#include "widgets/locked-checkbox.hpp"
+#include "widgets/visibility-checkbox.hpp"
 #include <QAccessible>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -18,7 +16,8 @@
 #include <QStylePainter>
 #include <QTimer>
 #include <QVBoxLayout>
-#include <src/docks/canvas-dock.hpp>
+#include <QKeyEvent>
+#include <QPainter>
 #include <string>
 
 #ifdef _WIN32
@@ -28,43 +27,37 @@
 
 /* ========================================================================= */
 
-SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tree(tree_), sceneitem(sceneitem_)
+using fiji::model::SceneItem;
+
+SourceTreeItem::SourceTreeItem(SourceTree *tree_, SceneItem sceneitem_) : tree(tree_), sceneitem(sceneitem_)
 {
 	setAttribute(Qt::WA_TranslucentBackground);
 	setMouseTracking(true);
 
-	obs_source_t *source = obs_sceneitem_get_source(sceneitem);
-	const char *name = obs_source_get_name(source);
+	const auto info = tree->port->info(sceneitem);
+	const QString name = info.name;
 
-	OBSDataAutoRelease privData = obs_sceneitem_get_private_settings(sceneitem);
-	int preset = (int)obs_data_get_int(privData, "color-preset");
-
-	if (preset == 1) {
-		const char *color = obs_data_get_string(privData, "color");
-		std::string col = "background: ";
-		col += color;
-		setStyleSheet(col.c_str());
-	} else if (preset > 1) {
+	if (info.colorPreset == 1) {
+		setStyleSheet(QStringLiteral("background: ") + info.color);
+	} else if (info.colorPreset > 1) {
 		setStyleSheet("");
-		setProperty("bgColor", preset - 1);
+		setProperty("bgColor", info.colorPreset - 1);
 	} else {
 		setStyleSheet("background: none");
 	}
 
-	//OBSBasic *main = reinterpret_cast<OBSBasic *>(App()->GetMainWindow());
-	const char *id = obs_source_get_id(source);
-
-	bool sourceVisible = obs_sceneitem_visible(sceneitem);
+	const QString id = info.sourceType;
+	bool sourceVisible = info.visible;
 
 	if (tree->iconsVisible) {
 		QIcon icon;
 
-		if (strcmp(id, "scene") == 0)
+		if (id == QStringLiteral("scene"))
 			icon = fiji::view::sceneIcon();
-		else if (strcmp(id, "group") == 0)
+		else if (id == QStringLiteral("group"))
 			icon = fiji::view::groupIcon();
 		else
-			icon = fiji::view::sourceTypeIcon(QString::fromUtf8(id));
+			icon = fiji::view::sourceTypeIcon(id);
 
 		QPixmap pixmap = icon.pixmap(QSize(16, 16));
 
@@ -80,21 +73,21 @@ SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tre
 	vis->setProperty("class", "checkbox-icon indicator-visibility");
 	vis->setChecked(sourceVisible);
 	vis->setStyleSheet("background: none");
-	vis->setAccessibleName(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Main.Sources.Visibility")));
+	vis->setAccessibleName(fiji::view::obsText("Basic.Main.Sources.Visibility"));
 	vis->setAccessibleDescription(
-		QString::fromUtf8(obs_frontend_get_locale_string("Basic.Main.Sources.VisibilityDescription")).arg(name));
+		fiji::view::obsText("Basic.Main.Sources.VisibilityDescription").arg(name));
 	vis->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 
 	lock = new LockedCheckBox();
 	lock->setProperty("class", "checkbox-icon indicator-lock");
-	lock->setChecked(obs_sceneitem_locked(sceneitem));
+	lock->setChecked(info.locked);
 	lock->setStyleSheet("background: none");
-	lock->setAccessibleName(QString::fromUtf8(obs_frontend_get_locale_string("Basic.Main.Sources.Lock")));
+	lock->setAccessibleName(fiji::view::obsText("Basic.Main.Sources.Lock"));
 	lock->setAccessibleDescription(
-		QString::fromUtf8(obs_frontend_get_locale_string("Basic.Main.Sources.LockDescription")).arg(name));
+		fiji::view::obsText("Basic.Main.Sources.LockDescription").arg(name));
 	lock->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
 
-	label = new QLabel(QString::fromUtf8(name));
+	label = new QLabel(name);
 	label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 	label->setAttribute(Qt::WA_TranslucentBackground);
 	label->setEnabled(sourceVisible);
@@ -127,23 +120,59 @@ SourceTreeItem::SourceTreeItem(SourceTree *tree_, OBSSceneItem sceneitem_) : tre
 
 	auto setItemVisible = [this](bool val) {
 		const bool blocked = blockSignals(true);
-		obs_sceneitem_set_visible(sceneitem, val);
+		tree->port->setVisible(sceneitem, val);
 		blockSignals(blocked);
 	};
 
 	auto setItemLocked = [this](bool checked) {
 		const bool blocked = blockSignals(true);
-		obs_sceneitem_set_locked(sceneitem, checked);
+		tree->port->setLocked(sceneitem, checked);
 		blockSignals(blocked);
 	};
 
 	connect(vis, &QAbstractButton::clicked, setItemVisible);
 	connect(lock, &QAbstractButton::clicked, setItemLocked);
+
+	// this row's item changing in OBS
+	auto port = tree->port.data();
+	connect(port, &fiji::model::SceneItemsPort::gone, this, [this](SceneItem item) {
+		if (item == sceneitem)
+			Clear();
+	});
+	connect(port, &fiji::model::SceneItemsPort::removed, this, [this](SceneItem item) {
+		if (item == sceneitem && sceneitem) {
+			tree->Remove(item);
+			Clear();
+		}
+	});
+	connect(port, &fiji::model::SceneItemsPort::visibleChanged, this, [this](SceneItem item, bool visible) {
+		if (item == sceneitem)
+			VisibilityChanged(visible);
+	});
+	connect(port, &fiji::model::SceneItemsPort::lockedChanged, this, [this](SceneItem item, bool locked) {
+		if (item == sceneitem)
+			LockedChanged(locked);
+	});
+	connect(port, &fiji::model::SceneItemsPort::selectedChanged, this, [this](SceneItem item, bool selected) {
+		if (item == sceneitem)
+			selected ? Select() : Deselect();
+	});
+	connect(port, &fiji::model::SceneItemsPort::renamed, this, [this](SceneItem item, const QString &newName) {
+		if (item == sceneitem)
+			Renamed(newName);
+	});
+	connect(port, &fiji::model::SceneItemsPort::sourceRemoved, this, [this](SceneItem item) {
+		if (item == sceneitem) {
+			Clear();
+			QMetaObject::invokeMethod(tree, "RefreshItems", Qt::QueuedConnection);
+		}
+	});
 }
 
 SourceTreeItem::~SourceTreeItem()
 {
-	DisconnectSignals();
+	if (sceneitem && tree->port)
+		tree->port->unwatch(sceneitem);
 }
 
 void SourceTreeItem::paintEvent(QPaintEvent *event)
@@ -156,126 +185,11 @@ void SourceTreeItem::paintEvent(QPaintEvent *event)
 	QWidget::paintEvent(event);
 }
 
-void SourceTreeItem::DisconnectSignals()
-{
-	sigs.clear();
-}
-
 void SourceTreeItem::Clear()
 {
-	DisconnectSignals();
-	sceneitem = nullptr;
-}
-extern std::list<CanvasDock *> canvas_docks;
-extern CanvasDock *component_dock;
-
-void SourceTreeItem::removeScene(void *data, calldata_t *)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	QMetaObject::invokeMethod(this_, "Clear");
-}
-
-void SourceTreeItem::removeItem(void *data, calldata_t *cd)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	if (!this_->tree)
-		return;
-	obs_sceneitem_t *curItem = (obs_sceneitem_t *)calldata_ptr(cd, "item");
-	obs_scene_t *curScene = (obs_scene_t *)calldata_ptr(cd, "scene");
-	if (curItem == this_->sceneitem) {
-		QMetaObject::invokeMethod(this_->tree, "Remove", Q_ARG(OBSSceneItem, curItem), Q_ARG(OBSScene, curScene));
-		QMetaObject::invokeMethod(this_, "Clear");
-	}
-}
-
-void SourceTreeItem::itemVisible(void *data, calldata_t *cd)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	obs_sceneitem_t *curItem = (obs_sceneitem_t *)calldata_ptr(cd, "item");
-	bool visible = calldata_bool(cd, "visible");
-
-	if (curItem == this_->sceneitem)
-		QMetaObject::invokeMethod(this_, "VisibilityChanged", Qt::QueuedConnection, Q_ARG(bool, visible));
-}
-
-void SourceTreeItem::itemLocked(void *data, calldata_t *cd)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	obs_sceneitem_t *curItem = (obs_sceneitem_t *)calldata_ptr(cd, "item");
-	bool locked = calldata_bool(cd, "locked");
-
-	if (curItem == this_->sceneitem)
-		QMetaObject::invokeMethod(this_, "LockedChanged", Qt::QueuedConnection, Q_ARG(bool, locked));
-}
-
-void SourceTreeItem::itemSelect(void *data, calldata_t *cd)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	obs_sceneitem_t *curItem = (obs_sceneitem_t *)calldata_ptr(cd, "item");
-
-	if (curItem == this_->sceneitem)
-		QMetaObject::invokeMethod(this_, "Select", Qt::QueuedConnection);
-}
-
-void SourceTreeItem::itemDeselect(void *data, calldata_t *cd)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	obs_sceneitem_t *curItem = (obs_sceneitem_t *)calldata_ptr(cd, "item");
-
-	if (curItem == this_->sceneitem)
-		QMetaObject::invokeMethod(this_, "Deselect", Qt::QueuedConnection);
-}
-
-void SourceTreeItem::reorderGroup(void *data, calldata_t *)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	QMetaObject::invokeMethod(this_->tree, "ReorderItems", Qt::QueuedConnection);
-};
-
-void SourceTreeItem::renamed(void *data, calldata_t *cd)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	const char *name = calldata_string(cd, "new_name");
-
-	QMetaObject::invokeMethod(this_, "Renamed", Qt::QueuedConnection, Q_ARG(QString, QString::fromUtf8(name)));
-}
-
-void SourceTreeItem::removeSource(void *data, calldata_t *)
-{
-	SourceTreeItem *this_ = reinterpret_cast<SourceTreeItem *>(data);
-	this_->DisconnectSignals();
-	this_->sceneitem = nullptr;
-	QMetaObject::invokeMethod(this_->tree, "RefreshItems", Qt::QueuedConnection);
-}
-
-void SourceTreeItem::ReconnectSignals()
-{
-	if (!sceneitem)
-		return;
-
-	DisconnectSignals();
-
-	obs_scene_t *scene = obs_sceneitem_get_scene(sceneitem);
-	obs_source_t *sceneSource = obs_scene_get_source(scene);
-	signal_handler_t *signal = obs_source_get_signal_handler(sceneSource);
-	sigs.emplace_back(signal, "remove", removeScene, this);
-	sigs.emplace_back(signal, "item_remove", removeItem, this);
-	sigs.emplace_back(signal, "item_visible", itemVisible, this);
-	sigs.emplace_back(signal, "item_locked", itemLocked, this);
-	sigs.emplace_back(signal, "item_select", itemSelect, this);
-	sigs.emplace_back(signal, "item_deselect", itemDeselect, this);
-
-	if (obs_sceneitem_is_group(sceneitem)) {
-		obs_source_t *source = obs_sceneitem_get_source(sceneitem);
-		signal = obs_source_get_signal_handler(source);
-
-		sigs.emplace_back(signal, "reorder", reorderGroup, this);
-	}
-
-	obs_source_t *source = obs_sceneitem_get_source(sceneitem);
-	signal = obs_source_get_signal_handler(source);
-	sigs.emplace_back(signal, "rename", renamed, this);
-	sigs.emplace_back(signal, "remove", removeSource, this);
+	if (sceneitem && tree->port)
+		tree->port->unwatch(sceneitem);
+	sceneitem = 0;
 }
 
 void SourceTreeItem::mouseDoubleClickEvent(QMouseEvent *event)
@@ -285,8 +199,9 @@ void SourceTreeItem::mouseDoubleClickEvent(QMouseEvent *event)
 	if (expand) {
 		expand->setChecked(!expand->isChecked());
 	} else {
-		obs_source_t *source = obs_sceneitem_get_source(sceneitem);
-		if (source) {
+		QPointer<fiji::model::SceneItemsPort> port = tree->port;
+		const SceneItem item = sceneitem;
+		if (item) {
 #if defined(_WIN32)
 			/* This timer works around a bug introduced around Qt 6.8.3 that causes
 			 * the application to hang when double clicking the sources list and the
@@ -296,12 +211,15 @@ void SourceTreeItem::mouseDoubleClickEvent(QMouseEvent *event)
 			SystemParametersInfo(SPI_GETSNAPTODEFBUTTON, 0, &snapEnabled, 0);
 
 			if (snapEnabled) {
-				QTimer::singleShot(200, this, [source]() { obs_frontend_open_source_properties(source); });
+				QTimer::singleShot(200, this, [port, item]() {
+					if (port)
+						port->openProperties(item);
+				});
 			} else {
-				obs_frontend_open_source_properties(source);
+				port->openProperties(item);
 			}
 #else
-			obs_frontend_open_source_properties(source);
+			port->openProperties(item);
 #endif
 		}
 	}
@@ -315,19 +233,15 @@ void SourceTreeItem::enterEvent(QEvent *event)
 {
 	QWidget::enterEvent(event);
 
-	//OBSBasicPreview *preview = OBSBasicPreview::Get();
 
-	std::lock_guard<std::mutex> l(*tree->selectMutex);
-	tree->hoveredPreviewItems->clear();
-	tree->hoveredPreviewItems->push_back(sceneitem);
+	tree->port->hover(sceneitem);
 }
 
 void SourceTreeItem::leaveEvent(QEvent *event)
 {
 	QWidget::leaveEvent(event);
 
-	std::lock_guard<std::mutex> l(*tree->selectMutex);
-	tree->hoveredPreviewItems->clear();
+	tree->port->hover(0);
 }
 
 bool SourceTreeItem::IsEditing()
@@ -359,7 +273,7 @@ void SourceTreeItem::ExitEditModeInternal(bool save)
 		return;
 	}
 
-	newName = editor->text().toUtf8().constData();
+	const QString newName = editor->text();
 
 	setFocusProxy(nullptr);
 	int index = boxLayout->indexOf(editor);
@@ -376,40 +290,22 @@ void SourceTreeItem::ExitEditModeInternal(bool save)
 	if (!save)
 		return;
 
-	if (newName.empty()) {
-		QMessageBox::information(tree, QString::fromUtf8(obs_frontend_get_locale_string("NoNameEntered.Title")),
-					 QString::fromUtf8(obs_frontend_get_locale_string("NoNameEntered.Text")));
+	switch (tree->port->rename(sceneitem, newName)) {
+	case fiji::model::SceneItemsPort::RenameResult::Empty:
+		QMessageBox::information(tree, fiji::view::obsText("NoNameEntered.Title"), fiji::view::obsText("NoNameEntered.Text"));
+		return;
+	case fiji::model::SceneItemsPort::RenameResult::Exists:
+		QMessageBox::information(tree, fiji::view::obsText("NameExists.Title"), fiji::view::obsText("NameExists.Text"));
+		return;
+	case fiji::model::SceneItemsPort::RenameResult::Same:
+		return;
+	case fiji::model::SceneItemsPort::RenameResult::Renamed: {
+		const bool blocked = blockSignals(true);
+		label->setText(newName);
+		blockSignals(blocked);
 		return;
 	}
-
-	/* ----------------------------------------- */
-	/* Check for same name                       */
-
-	obs_source_t *source = obs_sceneitem_get_source(sceneitem);
-	if (newName == obs_source_get_name(source))
-		return;
-
-	/* ----------------------------------------- */
-	/* check for existing source                 */
-	obs_canvas_t *canvas = (obs_source_get_output_flags(source) & OBS_SOURCE_REQUIRES_CANVAS) ? obs_source_get_canvas(source)
-												  : nullptr;
-	OBSSourceAutoRelease existingSource = canvas ? obs_canvas_get_source_by_name(canvas, newName.c_str())
-						     : obs_get_source_by_name(newName.c_str());
-	bool exists = !!existingSource;
-
-	if (exists) {
-		QMessageBox::information(tree, QString::fromUtf8(obs_frontend_get_locale_string("NameExists.Title")),
-					 QString::fromUtf8(obs_frontend_get_locale_string("NameExists.Text")));
-		return;
 	}
-
-	/* ----------------------------------------- */
-	/* rename                                    */
-
-	const bool blocked = blockSignals(true);
-	obs_source_set_name(source, newName.c_str());
-	label->setText(QString::fromUtf8(newName.c_str()));
-	blockSignals(blocked);
 }
 
 bool LineEditCanceled(QEvent *event)
@@ -470,7 +366,6 @@ void SourceTreeItem::VisibilityChanged(bool visible)
 void SourceTreeItem::LockedChanged(bool locked)
 {
 	lock->setChecked(locked);
-	//OBSBasic::Get()->UpdateEditMenu();
 }
 
 void SourceTreeItem::Renamed(const QString &name)
@@ -480,21 +375,20 @@ void SourceTreeItem::Renamed(const QString &name)
 
 void SourceTreeItem::Update(bool force)
 {
-	obs_scene_t *scene = tree->getScene(tree->getSceneParam);
-	obs_scene_t *itemScene = obs_sceneitem_get_scene(sceneitem);
+	const auto info = tree->port->info(sceneitem);
 
 	Type newType;
 
 	/* ------------------------------------------------- */
 	/* if it's a group item, insert group checkbox       */
 
-	if (obs_sceneitem_is_group(sceneitem)) {
+	if (info.group) {
 		newType = Type::Group;
 
 		/* ------------------------------------------------- */
 		/* if it's a group sub-item                          */
 
-	} else if (itemScene != scene) {
+	} else if (info.inSubScene) {
 		newType = Type::SubItem;
 
 		/* ------------------------------------------------- */
@@ -512,7 +406,8 @@ void SourceTreeItem::Update(bool force)
 
 	/* ------------------------------------------------- */
 
-	ReconnectSignals();
+	if (sceneitem)
+		tree->port->watch(sceneitem);
 
 	if (spacer) {
 		boxLayout->removeItem(spacer);
@@ -541,9 +436,8 @@ void SourceTreeItem::Update(bool force)
 #endif
 		boxLayout->insertWidget(0, expand);
 
-		OBSDataAutoRelease private_settings = obs_sceneitem_get_private_settings(sceneitem);
 		expand->blockSignals(true);
-		expand->setChecked(obs_data_get_bool(private_settings, "collapsed"));
+		expand->setChecked(info.collapsed);
 		expand->blockSignals(false);
 
 		connect(expand, &QPushButton::toggled, this, &SourceTreeItem::ExpandClicked);
@@ -556,9 +450,7 @@ void SourceTreeItem::Update(bool force)
 
 void SourceTreeItem::ExpandClicked(bool checked)
 {
-	OBSDataAutoRelease private_settings = obs_sceneitem_get_private_settings(sceneitem);
-
-	obs_data_set_bool(private_settings, "collapsed", checked);
+	tree->port->setCollapsed(sceneitem, checked);
 
 	if (!checked)
 		tree->GetStm()->ExpandGroup(sceneitem);
@@ -578,27 +470,6 @@ void SourceTreeItem::Deselect()
 
 /* ========================================================================= */
 
-void SourceTreeModel::OBSFrontendEvent(enum obs_frontend_event event, void *ptr)
-{
-	SourceTreeModel *stm = reinterpret_cast<SourceTreeModel *>(ptr);
-
-	switch (event) {
-	case OBS_FRONTEND_EVENT_PREVIEW_SCENE_CHANGED:
-		//stm->SceneChanged();
-		break;
-	case OBS_FRONTEND_EVENT_EXIT:
-	case OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN:
-		if (!stm->items.isEmpty())
-			stm->items.clear();
-		break;
-	case OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP:
-		stm->Clear();
-		break;
-	default:
-		break;
-	}
-}
-
 void SourceTreeModel::Clear()
 {
 	if (items.isEmpty())
@@ -610,44 +481,17 @@ void SourceTreeModel::Clear()
 	hasGroups = false;
 }
 
-static bool enumItem(obs_scene_t *, obs_sceneitem_t *item, void *ptr)
-{
-	QVector<OBSSceneItem> &items = *reinterpret_cast<QVector<OBSSceneItem> *>(ptr);
-
-	obs_source_t *src = obs_sceneitem_get_source(item);
-	if (obs_source_removed(src)) {
-		return true;
-	}
-
-	if (obs_sceneitem_is_group(item)) {
-		OBSDataAutoRelease data = obs_sceneitem_get_private_settings(item);
-
-		bool collapse = obs_data_get_bool(data, "collapsed");
-		if (!collapse) {
-			obs_scene_t *scene = obs_sceneitem_group_get_scene(item);
-
-			obs_scene_enum_items(scene, enumItem, &items);
-		}
-	}
-
-	items.insert(0, item);
-	return true;
-}
-
 void SourceTreeModel::SceneChanged()
 {
-	obs_scene_t *scene = st->getScene(st->getSceneParam);
-
 	beginResetModel();
-	items.clear();
-	obs_scene_enum_items(scene, enumItem, &items);
+	items = st->port->items();
 	endResetModel();
 
 	UpdateGroupState(false);
 	st->ResetWidgets();
 
 	for (int i = 0; i < items.count(); i++) {
-		bool select = obs_sceneitem_selected(items[i]);
+		bool select = st->port->info(items[i]).selected;
 		QModelIndex index = createIndex(i, 0);
 
 		st->selectionModel()->select(index, select ? QItemSelectionModel::Select : QItemSelectionModel::Deselect);
@@ -655,9 +499,9 @@ void SourceTreeModel::SceneChanged()
 }
 
 /* moves a scene item index (blame linux distros for using older Qt builds) */
-static inline void MoveItem(QVector<OBSSceneItem> &items, int oldIdx, int newIdx)
+static inline void MoveItem(QVector<SceneItem> &items, int oldIdx, int newIdx)
 {
-	OBSSceneItem item = items[oldIdx];
+	SceneItem item = items[oldIdx];
 	items.remove(oldIdx);
 	items.insert(newIdx, item);
 }
@@ -665,10 +509,7 @@ static inline void MoveItem(QVector<OBSSceneItem> &items, int oldIdx, int newIdx
 /* reorders list optimally with model reorder funcs */
 void SourceTreeModel::ReorderItems()
 {
-	obs_scene_t *scene = st->getScene(st->getSceneParam);
-
-	QVector<OBSSceneItem> newitems;
-	obs_scene_enum_items(scene, enumItem, &newitems);
+	QVector<SceneItem> newitems = st->port->items();
 
 	/* if item list has changed size, do full reset */
 	if (newitems.count() != items.count()) {
@@ -684,8 +525,8 @@ void SourceTreeModel::ReorderItems()
 
 		/* find first starting changed item index */
 		for (i = 0; i < newitems.count(); i++) {
-			obs_sceneitem_t *oldItem = items[i];
-			obs_sceneitem_t *newItem = newitems[i];
+			SceneItem oldItem = items[i];
+			SceneItem newItem = newitems[i];
 			if (oldItem != newItem) {
 				idx1Old = i;
 				break;
@@ -699,8 +540,8 @@ void SourceTreeModel::ReorderItems()
 
 		/* find new starting index */
 		for (i = idx1Old + 1; i < newitems.count(); i++) {
-			obs_sceneitem_t *oldItem = items[idx1Old];
-			obs_sceneitem_t *newItem = newitems[i];
+			SceneItem oldItem = items[idx1Old];
+			SceneItem newItem = newitems[i];
 
 			if (oldItem == newItem) {
 				idx1New = i;
@@ -719,8 +560,8 @@ void SourceTreeModel::ReorderItems()
 			int oldIdx = idx1Old + count;
 			int newIdx = idx1New + count;
 
-			obs_sceneitem_t *oldItem = items[oldIdx];
-			obs_sceneitem_t *newItem = newitems[newIdx];
+			SceneItem oldItem = items[oldIdx];
+			SceneItem newItem = newitems[newIdx];
 
 			if (oldItem != newItem) {
 				break;
@@ -739,9 +580,9 @@ void SourceTreeModel::ReorderItems()
 	}
 }
 
-void SourceTreeModel::Add(obs_sceneitem_t *item)
+void SourceTreeModel::Add(SceneItem item)
 {
-	if (obs_sceneitem_is_group(item)) {
+	if (st->port->info(item).group) {
 		SceneChanged();
 	} else {
 		beginInsertRows(QModelIndex(), 0, 0);
@@ -752,11 +593,8 @@ void SourceTreeModel::Add(obs_sceneitem_t *item)
 	}
 }
 
-void SourceTreeModel::Remove(obs_sceneitem_t *item)
+void SourceTreeModel::Remove(SceneItem item)
 {
-	if (st->canvasDock && st->canvasDock != component_dock &&
-	    std::find(canvas_docks.begin(), canvas_docks.end(), st->canvasDock) == canvas_docks.end())
-		return;
 	int idx = -1;
 	for (int i = 0; i < items.count(); i++) {
 		if (items[i] == item) {
@@ -771,15 +609,10 @@ void SourceTreeModel::Remove(obs_sceneitem_t *item)
 	int startIdx = idx;
 	int endIdx = idx;
 
-	bool is_group = obs_sceneitem_is_group(item);
+	bool is_group = st->port->info(item).group;
 	if (is_group) {
-		obs_scene_t *scene = obs_sceneitem_group_get_scene(item);
-
 		for (int i = endIdx + 1; i < items.count(); i++) {
-			obs_sceneitem_t *subitem = items[i];
-			obs_scene_t *subscene = obs_sceneitem_get_scene(subitem);
-
-			if (subscene == scene)
+			if (st->port->inGroup(items[i], item))
 				endIdx = i;
 			else
 				break;
@@ -794,21 +627,17 @@ void SourceTreeModel::Remove(obs_sceneitem_t *item)
 		UpdateGroupState(true);
 }
 
-OBSSceneItem SourceTreeModel::Get(int idx)
+SceneItem SourceTreeModel::Get(int idx)
 {
 	if (idx == -1 || idx >= items.count())
-		return OBSSceneItem();
+		return 0;
 	return items[idx];
 }
 
 SourceTreeModel::SourceTreeModel(SourceTree *st_) : QAbstractListModel(st_), st(st_)
 {
-	obs_frontend_add_event_callback(OBSFrontendEvent, this);
-}
-
-SourceTreeModel::~SourceTreeModel()
-{
-	obs_frontend_remove_event_callback(OBSFrontendEvent, this);
+	connect(st->port, &fiji::model::SceneItemsPort::collectionCleared, this, [this] { Clear(); });
+	connect(st->port, &fiji::model::SceneItemsPort::exiting, this, [this] { items.clear(); });
 }
 
 int SourceTreeModel::rowCount(const QModelIndex &parent) const
@@ -819,9 +648,7 @@ int SourceTreeModel::rowCount(const QModelIndex &parent) const
 QVariant SourceTreeModel::data(const QModelIndex &index, int role) const
 {
 	if (role == Qt::AccessibleTextRole) {
-		OBSSceneItem item = items[index.row()];
-		obs_source_t *source = obs_sceneitem_get_source(item);
-		return QVariant(QString::fromUtf8(obs_source_get_name(source)));
+		return QVariant(st->port->info(items[index.row()]).name);
 	}
 
 	return QVariant();
@@ -832,8 +659,7 @@ Qt::ItemFlags SourceTreeModel::flags(const QModelIndex &index) const
 	if (!index.isValid())
 		return QAbstractListModel::flags(index) | Qt::ItemIsDropEnabled;
 
-	obs_sceneitem_t *item = items[index.row()];
-	bool is_group = obs_sceneitem_is_group(item);
+	bool is_group = st->port->info(items[index.row()]).group;
 
 	return QAbstractListModel::flags(index) | Qt::ItemIsEditable | Qt::ItemIsDragEnabled |
 	       (is_group ? Qt::ItemIsDropEnabled : Qt::NoItemFlags);
@@ -846,22 +672,13 @@ Qt::DropActions SourceTreeModel::supportedDropActions() const
 
 QString SourceTreeModel::GetNewGroupName()
 {
-	QString name = QString::fromUtf8(obs_frontend_get_locale_string("Group"));
-	int i = 2;
-	for (;;) {
-		OBSSourceAutoRelease group = obs_get_source_by_name(name.toUtf8().constData());
-		if (!group)
-			break;
-		name = QString::fromUtf8(obs_frontend_get_locale_string("Basic.Main.Group")).arg(QString::number(i++));
-	}
-
-	return name;
+	return st->port->newGroupName();
 }
 
 void SourceTreeModel::AddGroup()
 {
 	QString name = GetNewGroupName();
-	obs_sceneitem_t *group = obs_scene_add_group(st->getScene(st->getSceneParam), name.toUtf8().constData());
+	SceneItem group = st->port->addGroup(name);
 	if (!group)
 		return;
 
@@ -880,28 +697,21 @@ void SourceTreeModel::GroupSelectedItems(QModelIndexList &indices)
 	if (indices.count() == 0)
 		return;
 
-	obs_scene_t *scene = st->getScene(st->getSceneParam);
 	QString name = GetNewGroupName();
 
-	QVector<obs_sceneitem_t *> item_order;
+	QVector<SceneItem> item_order;
+	for (auto i = indices.count() - 1; i >= 0; i--)
+		item_order << items[indices[i].row()];
 
-	for (auto i = indices.count() - 1; i >= 0; i--) {
-		obs_sceneitem_t *si = items[indices[i].row()];
-		item_order << si;
-	}
-
-	obs_sceneitem_t *item = obs_scene_insert_group(scene, name.toUtf8().constData(), item_order.data(), item_order.size());
+	SceneItem item = st->port->groupInto(item_order, name);
 	if (!item) {
 		return;
 	}
 
-	for (obs_sceneitem_t *si : item_order)
-		obs_sceneitem_select(si, false);
-
 	hasGroups = true;
 	st->UpdateWidgets(true);
 
-	obs_sceneitem_select(item, true);
+	st->port->select(item, true);
 
 	/* ----------------------------------------------------------------- */
 	/* obs_scene_insert_group triggers a full refresh of scene items via */
@@ -918,14 +728,13 @@ void SourceTreeModel::UngroupSelectedGroups(QModelIndexList &indices)
 		return;
 
 	for (auto i = indices.count() - 1; i >= 0; i--) {
-		obs_sceneitem_t *item = items[indices[i].row()];
-		obs_sceneitem_group_ungroup(item);
+		st->port->ungroup(items[indices[i].row()]);
 	}
 
 	SceneChanged();
 }
 
-void SourceTreeModel::ExpandGroup(obs_sceneitem_t *item)
+void SourceTreeModel::ExpandGroup(SceneItem item)
 {
 	auto itemIdx = items.indexOf(item);
 	if (itemIdx == -1)
@@ -933,10 +742,7 @@ void SourceTreeModel::ExpandGroup(obs_sceneitem_t *item)
 
 	itemIdx++;
 
-	obs_scene_t *scene = obs_sceneitem_group_get_scene(item);
-
-	QVector<OBSSceneItem> subItems;
-	obs_scene_enum_items(scene, enumItem, &subItems);
+	QVector<SceneItem> subItems = st->port->groupItems(item);
 
 	if (!subItems.size())
 		return;
@@ -949,17 +755,13 @@ void SourceTreeModel::ExpandGroup(obs_sceneitem_t *item)
 	st->UpdateWidgets();
 }
 
-void SourceTreeModel::CollapseGroup(obs_sceneitem_t *item)
+void SourceTreeModel::CollapseGroup(SceneItem item)
 {
 	int startIdx = -1;
 	int endIdx = -1;
 
-	obs_scene_t *scene = obs_sceneitem_group_get_scene(item);
-
 	for (int i = 0; i < items.size(); i++) {
-		obs_scene_t *itemScene = obs_sceneitem_get_scene(items[i]);
-
-		if (itemScene == scene) {
+		if (st->port->inGroup(items[i], item)) {
 			if (startIdx == -1)
 				startIdx = i;
 			endIdx = i;
@@ -978,7 +780,7 @@ void SourceTreeModel::UpdateGroupState(bool update)
 {
 	bool nowHasGroups = false;
 	for (auto &item : items) {
-		if (obs_sceneitem_is_group(item)) {
+		if (st->port->info(item).group) {
 			nowHasGroups = true;
 			break;
 		}
@@ -994,15 +796,9 @@ void SourceTreeModel::UpdateGroupState(bool update)
 
 /* ========================================================================= */
 
-SourceTree::SourceTree(std::mutex *select_mutex, std::vector<obs_sceneitem_t *> *hovered_preview_items,
-		       obs_scene_t *(*get_scene)(void *), void *get_scene_param, CanvasDock *canvas_dock, QWidget *parent_)
-	: QListView(parent_),
-	  selectMutex(select_mutex),
-	  hoveredPreviewItems(hovered_preview_items),
-	  getScene(get_scene),
-	  getSceneParam(get_scene_param),
-	  canvasDock(canvas_dock)
+SourceTree::SourceTree(fiji::model::SceneItemsPort *port_, QWidget *parent_) : QListView(parent_), port(port_)
 {
+	connect(port, &fiji::model::SceneItemsPort::groupReordered, this, [this] { ReorderItems(); });
 	SourceTreeModel *stm_ = new SourceTreeModel(this);
 	setModel(stm_);
 	setStyleSheet(QString("*[bgColor=\"1\"]{background-color:rgba(255,68,68,33%);}"
@@ -1015,7 +811,6 @@ SourceTree::SourceTree(std::mutex *select_mutex, std::vector<obs_sceneitem_t *> 
 			      "*[bgColor=\"8\"]{background-color:rgba(255,255,255,33%);}"));
 
 	UpdateNoSourcesMessage();
-	//const auto main_window = static_cast<QMainWindow *>(obs_frontend_get_main_window());
 	//connect(App(), &OBSApp::StyleChanged, this, &SourceTree::UpdateNoSourcesMessage);
 	//connect(App(), &OBSApp::StyleChanged, this, &SourceTree::UpdateIcons);
 
@@ -1047,7 +842,7 @@ void SourceTree::ResetWidgets()
 	}
 }
 
-void SourceTree::UpdateWidget(const QModelIndex &idx, obs_sceneitem_t *item)
+void SourceTree::UpdateWidget(const QModelIndex &idx, SceneItem item)
 {
 	setIndexWidget(idx, new SourceTreeItem(this, item));
 }
@@ -1057,7 +852,7 @@ void SourceTree::UpdateWidgets(bool force)
 	SourceTreeModel *stm = GetStm();
 
 	for (int i = 0; i < stm->items.size(); i++) {
-		obs_sceneitem_t *item = stm->items[i];
+		SceneItem item = stm->items[i];
 		SourceTreeItem *widget = GetItemWidget(i);
 
 		if (!widget) {
@@ -1068,7 +863,7 @@ void SourceTree::UpdateWidgets(bool force)
 	}
 }
 
-void SourceTree::SelectItem(obs_sceneitem_t *sceneitem, bool select)
+void SourceTree::SelectItem(SceneItem sceneitem, bool select)
 {
 	SourceTreeModel *stm = GetStm();
 	int i = 0;
@@ -1086,7 +881,6 @@ void SourceTree::SelectItem(obs_sceneitem_t *sceneitem, bool select)
 		selectionModel()->select(index, select ? QItemSelectionModel::Select : QItemSelectionModel::Deselect);
 }
 
-Q_DECLARE_METATYPE(OBSSceneItem);
 
 void SourceTree::mouseDoubleClickEvent(QMouseEvent *event)
 {
@@ -1101,7 +895,6 @@ void SourceTree::dropEvent(QDropEvent *event)
 		return;
 	}
 
-	obs_scene_t *scene = getScene(getSceneParam);
 	SourceTreeModel *stm = GetStm();
 	auto &items = stm->items;
 	QModelIndexList indices = selectedIndexes();
@@ -1131,27 +924,24 @@ void SourceTree::dropEvent(QDropEvent *event)
 	/* store destination group if moving to a  */
 	/* group                                   */
 
-	obs_sceneitem_t *dropItem = items[row]; /* item being dropped on */
-	bool itemIsGroup = obs_sceneitem_is_group(dropItem);
+	SceneItem dropItem = items[row]; /* item being dropped on */
+	bool itemIsGroup = port->info(dropItem).group;
 
-	obs_sceneitem_t *dropGroup = itemIsGroup ? dropItem : obs_sceneitem_get_group(scene, dropItem);
+	SceneItem dropGroup = itemIsGroup ? dropItem : port->groupOf(dropItem);
 
 	/* not a group if moving above the group */
 	if (indicator == QAbstractItemView::AboveItem && itemIsGroup)
-		dropGroup = nullptr;
+		dropGroup = 0;
 	if (emptyDrop)
-		dropGroup = nullptr;
+		dropGroup = 0;
 
 	/* --------------------------------------- */
 	/* remember to remove list items if        */
 	/* dropping on collapsed group             */
 
 	bool dropOnCollapsed = false;
-	if (dropGroup) {
-		obs_data_t *private_settings = obs_sceneitem_get_private_settings(dropGroup);
-		dropOnCollapsed = obs_data_get_bool(private_settings, "collapsed");
-		obs_data_release(private_settings);
-	}
+	if (dropGroup)
+		dropOnCollapsed = port->info(dropGroup).collapsed;
 
 	if (indicator == QAbstractItemView::BelowItem || indicator == QAbstractItemView::OnItem ||
 	    indicator == QAbstractItemView::OnViewport)
@@ -1167,8 +957,7 @@ void SourceTree::dropEvent(QDropEvent *event)
 
 	bool hasGroups = false;
 	for (int i = 0; i < indices.size(); i++) {
-		obs_sceneitem_t *item = items[indices[i].row()];
-		if (obs_sceneitem_is_group(item)) {
+		if (port->info(items[indices[i].row()]).group) {
 			hasGroups = true;
 			break;
 		}
@@ -1178,15 +967,15 @@ void SourceTree::dropEvent(QDropEvent *event)
 	/* if dropping a group, detect if it's     */
 	/* below another group                     */
 
-	obs_sceneitem_t *itemBelow;
+	SceneItem itemBelow;
 	if (row == stm->items.count())
-		itemBelow = nullptr;
+		itemBelow = 0;
 	else
 		itemBelow = stm->items[row];
 
 	if (hasGroups) {
-		if (!itemBelow || obs_sceneitem_get_group(scene, itemBelow) != dropGroup) {
-			dropGroup = nullptr;
+		if (!itemBelow || port->groupOf(itemBelow) != dropGroup) {
+			dropGroup = 0;
 			dropOnCollapsed = false;
 		}
 	}
@@ -1201,17 +990,6 @@ void SourceTree::dropEvent(QDropEvent *event)
 	}
 
 	/* --------------------------------------- */
-	/* save undo data                          */
-	std::vector<obs_source_t *> sources;
-	for (int i = 0; i < indices.size(); i++) {
-		obs_sceneitem_t *item = items[indices[i].row()];
-		if (obs_sceneitem_get_scene(item) != scene)
-			sources.push_back(obs_scene_get_source(obs_sceneitem_get_scene(item)));
-	}
-	if (dropGroup)
-		sources.push_back(obs_sceneitem_get_source(dropGroup));
-
-	/* --------------------------------------- */
 	/* if selection includes base group items, */
 	/* include all group sub-items and treat   */
 	/* them all as one                         */
@@ -1219,22 +997,18 @@ void SourceTree::dropEvent(QDropEvent *event)
 	if (hasGroups) {
 		/* remove sub-items if selected */
 		for (auto i = indices.size() - 1; i >= 0; i--) {
-			obs_sceneitem_t *item = items[indices[i].row()];
-			obs_scene_t *itemScene = obs_sceneitem_get_scene(item);
-
-			if (itemScene != scene) {
+			if (port->info(items[indices[i].row()]).inSubScene) {
 				indices.removeAt(i);
 			}
 		}
 
 		/* add all sub-items of selected groups */
 		for (auto i = indices.size() - 1; i >= 0; i--) {
-			obs_sceneitem_t *item = items[indices[i].row()];
+			SceneItem item = items[indices[i].row()];
 
-			if (obs_sceneitem_is_group(item)) {
+			if (port->info(item).group) {
 				for (int j = (int)items.size() - 1; j >= 0; j--) {
-					obs_sceneitem_t *subitem = items[j];
-					obs_sceneitem_t *subitemGroup = obs_sceneitem_get_group(scene, subitem);
+					SceneItem subitemGroup = port->groupOf(items[j]);
 
 					if (subitemGroup == item) {
 						QModelIndex idx = stm->createIndex(j, 0);
@@ -1282,86 +1056,8 @@ void SourceTree::dropEvent(QDropEvent *event)
 	/* --------------------------------------- */
 	/* reorder scene items in back-end         */
 
-	QVector<struct obs_sceneitem_order_info> orderList;
-	obs_sceneitem_t *lastGroup = nullptr;
-	int insertCollapsedIdx = 0;
-
-	auto insertCollapsed = [&](obs_sceneitem_t *item) {
-		struct obs_sceneitem_order_info info;
-		info.group = lastGroup;
-		info.item = item;
-
-		orderList.insert(insertCollapsedIdx++, info);
-	};
-
-	using insertCollapsed_t = decltype(insertCollapsed);
-
-	auto preInsertCollapsed = [](obs_scene_t *, obs_sceneitem_t *item, void *param) {
-		(*static_cast<insertCollapsed_t *>(param))(item);
-		return true;
-	};
-
-	auto insertLastGroup = [&]() {
-		OBSDataAutoRelease private_settings = obs_sceneitem_get_private_settings(lastGroup);
-		bool collapsed = obs_data_get_bool(private_settings, "collapsed");
-
-		if (collapsed) {
-			insertCollapsedIdx = 0;
-			obs_sceneitem_group_enum_items(lastGroup, preInsertCollapsed, &insertCollapsed);
-		}
-
-		struct obs_sceneitem_order_info info;
-		info.group = nullptr;
-		info.item = lastGroup;
-		orderList.insert(0, info);
-	};
-
-	auto updateScene = [&]() {
-		struct obs_sceneitem_order_info info;
-
-		for (int i = 0; i < items.size(); i++) {
-			obs_sceneitem_t *item = items[i];
-			obs_sceneitem_t *group;
-
-			if (obs_sceneitem_is_group(item)) {
-				if (lastGroup) {
-					insertLastGroup();
-				}
-				lastGroup = item;
-				continue;
-			}
-
-			if (!hasGroups && i >= firstIdx && i <= lastIdx)
-				group = dropGroup;
-			else
-				group = obs_sceneitem_get_group(scene, item);
-
-			if (lastGroup && lastGroup != group) {
-				insertLastGroup();
-			}
-
-			lastGroup = group;
-
-			info.group = group;
-			info.item = item;
-			orderList.insert(0, info);
-		}
-
-		if (lastGroup) {
-			insertLastGroup();
-		}
-
-		obs_scene_reorder_items2(scene, orderList.data(), orderList.size());
-	};
-
-	using updateScene_t = decltype(updateScene);
-
-	auto preUpdateScene = [](void *d, obs_scene_t *) {
-		(*static_cast<updateScene_t *>(d))();
-	};
-
 	ignoreReorder = true;
-	obs_scene_atomic_update(scene, preUpdateScene, &updateScene);
+	port->applyOrder(items, dropGroup, hasGroups, firstIdx, lastIdx);
 	ignoreReorder = false;
 
 	/* --------------------------------------- */
@@ -1396,12 +1092,12 @@ void SourceTree::selectionChanged(const QItemSelection &selected, const QItemSel
 
 		for (int i = 0; i < selectedIdxs.count(); i++) {
 			int idx = selectedIdxs[i].row();
-			obs_sceneitem_select(stm->items[idx], true);
+			port->select(stm->items[idx], true);
 		}
 
 		for (int i = 0; i < deselectedIdxs.count(); i++) {
 			int idx = deselectedIdxs[i].row();
-			obs_sceneitem_select(stm->items[idx], false);
+			port->select(stm->items[idx], false);
 		}
 		blockSignals(blocked);
 	}
@@ -1412,7 +1108,7 @@ void SourceTree::NewGroupEdit(int row)
 {
 	if (!Edit(row)) {
 
-		blog(LOG_WARNING, "Uh, somehow the edit didn't process, this "
+		qWarning("Uh, somehow the edit didn't process, this "
 				  "code should never be reached.\nAnd by "
 				  "\"never be reached\", I mean that "
 				  "theoretically, it should be\nimpossible "
@@ -1458,20 +1154,13 @@ bool SourceTree::MultipleBaseSelected() const
 	SourceTreeModel *stm = GetStm();
 	QModelIndexList selectedIndices = selectedIndexes();
 
-	obs_scene_t *scene = getScene(getSceneParam);
-
 	if (selectedIndices.size() < 1) {
 		return false;
 	}
 
 	for (auto &idx : selectedIndices) {
-		obs_sceneitem_t *item = stm->items[idx.row()];
-		if (obs_sceneitem_is_group(item)) {
-			return false;
-		}
-
-		obs_scene *itemScene = obs_sceneitem_get_scene(item);
-		if (itemScene != scene) {
+		const auto info = port->info(stm->items[idx.row()]);
+		if (info.group || info.inSubScene) {
 			return false;
 		}
 	}
@@ -1489,8 +1178,7 @@ bool SourceTree::GroupsSelected() const
 	}
 
 	for (auto &idx : selectedIndices) {
-		obs_sceneitem_t *item = stm->items[idx.row()];
-		if (!obs_sceneitem_is_group(item)) {
+		if (!port->info(stm->items[idx.row()]).group) {
 			return false;
 		}
 	}
@@ -1502,17 +1190,12 @@ bool SourceTree::GroupedItemsSelected() const
 {
 	SourceTreeModel *stm = GetStm();
 	QModelIndexList selectedIndices = selectedIndexes();
-	obs_scene_t *scene = getScene(getSceneParam);
-
 	if (!selectedIndices.size()) {
 		return false;
 	}
 
 	for (auto &idx : selectedIndices) {
-		obs_sceneitem_t *item = stm->items[idx.row()];
-		obs_scene *itemScene = obs_sceneitem_get_scene(item);
-
-		if (itemScene != scene) {
+		if (port->info(stm->items[idx.row()]).inSubScene) {
 			return true;
 		}
 	}
@@ -1520,18 +1203,9 @@ bool SourceTree::GroupedItemsSelected() const
 	return false;
 }
 
-void SourceTree::Remove(OBSSceneItem item, OBSScene scene)
+void SourceTree::Remove(SceneItem item)
 {
-	if (canvasDock && canvasDock != component_dock &&
-	    std::find(canvas_docks.begin(), canvas_docks.end(), canvasDock) == canvas_docks.end())
-		return;
 	GetStm()->Remove(item);
-	obs_frontend_save();
-
-	obs_source_t *sceneSource = obs_scene_get_source(scene);
-	obs_source_t *itemSource = obs_sceneitem_get_source(item);
-	blog(LOG_INFO, "User Removed source '%s' (%s) from scene '%s'", obs_source_get_name(itemSource),
-	     obs_source_get_id(itemSource), sceneSource ? obs_source_get_name(sceneSource) : "");
 }
 
 void SourceTree::GroupSelectedItems()
@@ -1554,16 +1228,10 @@ void SourceTree::AddGroup()
 
 void SourceTree::UpdateNoSourcesMessage()
 {
-	std::string darkPath = ":res/images/no_sources.svg";
-	//GetDataFilePath("themes/Dark/no_sources.svg", darkPath);
-
-	QString file = !obs_frontend_is_theme_dark() ? ":res/images/no_sources.svg" : darkPath.c_str();
-	//iconNoSources.load(file);
-
 	QTextOption opt(Qt::AlignHCenter);
 	opt.setWrapMode(QTextOption::WordWrap);
 	textNoSources.setTextOption(opt);
-	textNoSources.setText(QString::fromUtf8(obs_frontend_get_locale_string("NoSources.Label")).replace("\n", "<br/>"));
+	textNoSources.setText(fiji::view::obsText("NoSources.Label").replace("\n", "<br/>"));
 
 	textPrepared = false;
 }

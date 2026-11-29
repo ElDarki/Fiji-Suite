@@ -6,7 +6,10 @@
 #include "../view/projector.hpp"
 #include "../app/obs-display-widget.hpp"
 #include "../obs/canvas-editor.hpp"
-#include "../utils/widgets/source-tree.hpp"
+#include "../view/source-tree.hpp"
+#include "../obs/obs-scene-items.hpp"
+#include <obs.hpp>
+#include <obs-frontend-api.h>
 #include "../view/widgets/switching-splitter.hpp"
 #include <graphics/matrix4.h>
 #include <graphics/vec2.h>
@@ -63,6 +66,7 @@ private:
 	//obs_view_t *view = nullptr;
 
 	SourceTree *sourceList = nullptr;
+	fiji::obs::ObsSceneItems *sceneItems_ = nullptr;
 	QListWidget *sceneList = nullptr;
 	QComboBox *sceneCombo = nullptr;
 	bool hideScenes = true;

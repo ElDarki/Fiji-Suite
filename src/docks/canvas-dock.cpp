@@ -5,7 +5,7 @@
 #include "../view/color.hpp"
 #include "../view/widgets/focus-scroll-spinbox.hpp"
 #include "../view/widgets/scene-list-widget-item.hpp"
-#include "../utils/widgets/source-tree.hpp"
+#include "../view/source-tree.hpp"
 #include "canvas-dock.hpp"
 #include "sources-dock.hpp"
 #include <graphics/matrix4.h>
@@ -659,8 +659,8 @@ void CanvasDock::LoadUI()
 	auto sourcesGroupLayout = new QVBoxLayout();
 	sourcesGroupLayout->setContentsMargins(0, 0, 0, 0);
 	sourcesGroup->setLayout(sourcesGroupLayout);
-	sourceList = new SourceTree(
-		editor_->selectMutex(), editor_->hoveredItems(), [](void *param) { return ((CanvasDock *)param)->scene; }, this, this, this);
+	sceneItems_ = new fiji::obs::ObsSceneItems([this] { return scene; }, editor_->selectMutex(), editor_->hoveredItems(), this);
+	sourceList = new SourceTree(sceneItems_, this);
 	sourceList->setContentsMargins(0, 0, 0, 0);
 	sourceList->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
 	sourceList->setFrameShape(QFrame::NoFrame);
@@ -1427,7 +1427,7 @@ void CanvasDock::SaveSettings(bool closing, QString mode)
 
 obs_sceneitem_t *CanvasDock::GetCurrentSceneItem()
 {
-	return sourceList->Get(GetTopSelectedSourceItem());
+	return fiji::obs::ObsSceneItems::item(sourceList->Get(GetTopSelectedSourceItem()));
 }
 
 int CanvasDock::GetTopSelectedSourceItem()
@@ -1813,7 +1813,7 @@ void CanvasDock::SetEditScene(obs_source_t *s, const QString &scene_name)
 			}
 		}
 	}
-	sourceList->GetStm()->SceneChanged();
+	sourceList->RefreshItems();
 
 	EmitSceneEvent("preview_scene_changed", oldName, currentSceneName);
 }
@@ -3473,7 +3473,7 @@ void CanvasDock::AddSceneItem(OBSSceneItem item, bool no_select)
 	obs_scene_t *add_scene = obs_sceneitem_get_scene(item);
 
 	if (scene == add_scene) {
-		sourceList->Add(item);
+		sourceList->Add(fiji::obs::ObsSceneItems::handle(item));
 	}
 
 	if (no_select) {

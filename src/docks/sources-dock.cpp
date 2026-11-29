@@ -20,18 +20,18 @@ SourcesDock::SourcesDock(QWidget *parent) : QFrame(parent)
 	auto sourcesGroupLayout = new QVBoxLayout(this);
 	setLayout(sourcesGroupLayout);
 
-	sourceList = new SourceTree(
-		&selectMutex, &hoveredPreviewItems,
-		[](void *param) {
-			auto s = obs_weak_source_get_source(((SourcesDock *)param)->scene);
+	auto items = new fiji::obs::ObsSceneItems(
+		[this] {
+			auto s = obs_weak_source_get_source(scene);
 			if (!s) {
 				return (obs_scene_t *)nullptr;
 			}
-			auto scene = obs_scene_from_source(s);
+			auto found = obs_scene_from_source(s);
 			obs_source_release(s);
-			return scene;
+			return found;
 		},
-		this, nullptr, this);
+		&selectMutex, &hoveredPreviewItems, this);
+	sourceList = new SourceTree(items, this);
 
 	sourceList->setContentsMargins(0, 0, 0, 0);
 	sourceList->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
@@ -266,7 +266,7 @@ SourcesDock::~SourcesDock()
 
 obs_sceneitem_t *SourcesDock::GetCurrentSceneItem()
 {
-	return sourceList->Get(GetTopSelectedSourceItem());
+	return fiji::obs::ObsSceneItems::item(sourceList->Get(GetTopSelectedSourceItem()));
 }
 
 int SourcesDock::GetTopSelectedSourceItem()
@@ -298,7 +298,7 @@ void SourcesDock::SetScene(obs_source_t *s)
 		signal_handler_connect(sh, "reorder", SceneReordered, this);
 		signal_handler_connect(sh, "refresh", SceneRefreshed, this);
 	}
-	sourceList->GetStm()->SceneChanged();
+	sourceList->RefreshItems();
 }
 
 void SourcesDock::SceneItemAdded(void *data, calldata_t *params)
@@ -333,7 +333,7 @@ void SourcesDock::AddSceneItem(OBSSceneItem item, bool no_select)
 	obs_scene_t *add_scene = obs_sceneitem_get_scene(item);
 
 	if (obs_weak_source_references_source(scene, obs_scene_get_source(add_scene))) {
-		sourceList->Add(item);
+		sourceList->Add(fiji::obs::ObsSceneItems::handle(item));
 	}
 
 	if (no_select) {
@@ -503,7 +503,7 @@ void SourcesDock::ColorChange()
 	if (row < 0) {
 		return;
 	}
-	obs_sceneitem_t *sceneItem = sourceList->Get(row);
+	obs_sceneitem_t *sceneItem = fiji::obs::ObsSceneItems::item(sourceList->Get(row));
 	if (!sceneItem) {
 		return;
 	}

@@ -239,6 +239,9 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/frontend-settings.cpp
   src/obs/frontend-settings.hpp
   src/obs/canvas-editor.cpp
+  src/obs/obs-scene-items.cpp
+  src/obs/obs-scene-items.hpp
+  src/model/scene-items.hpp
   src/app/obs-picture.cpp
   src/app/projectors.cpp
   src/app/projectors.hpp
@@ -320,7 +323,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/pixmap-label.cpp
   src/view/widgets/scene-list-widget-item.cpp
   src/view/widgets/slider-ignore-scroll.cpp
-  src/utils/widgets/source-tree.cpp
+  src/view/source-tree.cpp
   src/view/widgets/stream-key-input.cpp
   src/view/widgets/switching-splitter.cpp
   src/view/projector.cpp
@@ -337,7 +340,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/widgets/pixmap-label.hpp
   src/view/widgets/scene-list-widget-item.hpp
   src/view/widgets/slider-ignore-scroll.hpp
-  src/utils/widgets/source-tree.hpp
+  src/view/source-tree.hpp
   src/view/widgets/stream-key-input.hpp
   src/view/widgets/switching-splitter.hpp
   src/view/projector.hpp

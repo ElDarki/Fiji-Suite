@@ -1,5 +1,8 @@
 #pragma once
-#include "../utils/widgets/source-tree.hpp"
+#include "../view/source-tree.hpp"
+#include "../obs/obs-scene-items.hpp"
+#include <obs.hpp>
+#include <obs-frontend-api.h>
 #include <obs.h>
 #include <QFrame>
 #include <QListWidget>
