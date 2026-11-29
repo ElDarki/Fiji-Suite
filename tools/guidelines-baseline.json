@@ -1,0 +1,10 @@
+{
+ "about": "Deck-page guideline breaks that existed when the checks arrived (tools/check-guidelines.py). Each is a known deviation in the bot repo's components.json; remove its line when it is fixed.",
+ "breaks": [
+  "dialog | editor.js | if (!confirm(`Delete the deck \"${deck.name}\" and all its buttons?`)) return;",
+  "dialog | editor.js | return !dirty || confirm(\"This deck has changes that are not saved. Discard them?\");",
+  "type | .key .kl | font: 700 .78rem/1.2 var(--font-ui)",
+  "type | .report | font: 12px/1.5 var(--font-mono)",
+  "type | @media (max-width: 760px) .key .kl | font-size: .72rem"
+ ]
+}

@@ -468,7 +468,7 @@ input[type="color"] { width: 56px; padding: 3px; cursor: pointer; }
 .key.is-on.is-active { box-shadow: var(--cel-hi), 0 4px 0 var(--accent-edge), 0 0 0 3px var(--accent-soft); }
 .key.is-on.has-image .kl { background: var(--accent); color: var(--on-accent); }
 /* press and hold (a risky key): "Hold" under the label; a ring fills round the key while it is held */
-.key .khint { font: 700 .62rem/1 var(--font-ui); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.key .khint { font: 700 .8em/1 var(--font-ui); color: var(--muted); }
 .key.is-on .khint { color: var(--on-accent); }
 .key.is-armed .khint { color: var(--accent-ink); }
 .key .khold {

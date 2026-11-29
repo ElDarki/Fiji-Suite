@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## Unreleased
+
+- Decks: a hold key's "Hold" hint is in sentence case, like all UI text (it was in capitals).
+- Inside: `tools/check-guidelines.py` checks the deck pages against Fiji-chan's style guide (tokens for colours,
+  corners, type and fonts; no capitals; no browser `confirm()`), in CI and ctest.
+
 ## 0.12.0
 
 - Decks: **toggle** keys switch on and off with each press (on runs the steps, off runs the On release list) and are
