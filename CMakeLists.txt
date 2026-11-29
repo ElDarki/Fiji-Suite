@@ -400,5 +400,10 @@ if(BUILD_OUT_OF_TREE)
   set_tests_properties(core PROPERTIES ENVIRONMENT QT_QPA_PLATFORM=offscreen)
   if(Python3_Interpreter_FOUND)
     add_test(NAME architecture-rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check-architecture.py)
+    # Linux links a plugin even when one of its own functions is missing (Windows does not): catch it here.
+    if(NOT WIN32 AND NOT APPLE)
+      add_test(NAME undefined-symbols COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check-undefined.py
+                                              $<TARGET_FILE:${PROJECT_NAME}>)
+    endif()
   endif()
 endif()

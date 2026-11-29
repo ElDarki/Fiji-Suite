@@ -1,4 +1,5 @@
 #include "obs-deck-steps.hpp"
+#include "canvas-scenes.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -7,12 +8,10 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QMetaObject>
+#include <QPointer>
 #include <QRegularExpression>
 
-// The plugin's own canvases (obs::CanvasScenes) and request table (src/app/obs-websocket.cpp).
-obs_canvas_t *fiji_find_canvas(const char *name); // borrowed; null when no Fiji Suite canvas has that name
-QString fiji_canvas_program_scene(const char *canvas);
-bool fiji_canvas_switch_scene(const char *canvas, const char *scene);
+// The plugin's request table (src/app/obs-websocket.cpp).
 bool fiji_call_request(const char *name, obs_data_t *request, obs_data_t *response);
 
 namespace fiji::obs {
@@ -75,8 +74,8 @@ OBSSourceAutoRelease source_named(const QString &canvas, const QString &name)
 		return nullptr;
 	}
 	if (!is_main(canvas)) {
-		if (auto found_canvas = fiji_find_canvas(canvas.toUtf8().constData())) {
-			if (auto found = obs_canvas_get_source_by_name(found_canvas, name.toUtf8().constData())) {
+		if (auto engine = CanvasScenes::named(canvas)) { // a Fiji Suite canvas by that name
+			if (auto found = obs_canvas_get_source_by_name(engine->canvas(), name.toUtf8().constData())) {
 				return found;
 			}
 		}
@@ -93,8 +92,8 @@ OBSSourceAutoRelease scene_of(const QString &canvas, const QString &scene)
 	if (is_main(canvas)) {
 		return obs_frontend_get_current_scene();
 	}
-	if (fiji_find_canvas(canvas.toUtf8().constData())) {
-		return source_named(canvas, fiji_canvas_program_scene(canvas.toUtf8().constData()));
+	if (auto engine = CanvasScenes::named(canvas)) {
+		return source_named(canvas, engine->programSceneName());
 	}
 	return nullptr;
 }
@@ -224,7 +223,13 @@ void ObsDeckSteps::run(const QJsonObject &step)
 			} else {
 				warn(step, "scene not found");
 			}
-		} else if (!fiji_canvas_switch_scene(canvas.toUtf8().constData(), scene.toUtf8().constData())) {
+		} else if (auto engine = CanvasScenes::named(canvas)) {
+			QPointer<CanvasScenes> guard(engine);
+			QMetaObject::invokeMethod(engine, [guard, scene] {
+				if (guard)
+					guard->switchScene(scene);
+			});
+		} else {
 			warn(step, "canvas not found");
 		}
 	} else if (type == QStringLiteral("source_visibility")) {
