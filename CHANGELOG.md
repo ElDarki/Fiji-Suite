@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
-## Unreleased
+## 0.11.0
 
 - Updates: the "new version" popup can now install it. On Windows, Install downloads the release zip, checks it
   against the release's SHA-256, puts it in place of the plugin's files and offers to restart OBS. In the Flatpak it
