@@ -2,6 +2,17 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## Unreleased
+
+- Decks: **toggle** keys switch on and off with each press (on runs the steps, off runs the On release list) and are
+  filled teal with a check mark while on. **Press and hold** keys (for risky keys like End stream) fire only after
+  being held for a second on the deck pages; letting go early cancels.
+- Decks: keys always use the Sun or Moon colours. A key's own colour is now a tag along its top edge (it used to
+  fill the key), and a deck's colour is a dot on its tab (it used to fill the tray), so running and "on" keys read
+  clearly on every key.
+- Decks: opened from the bot's dashboard, the board follows the dashboard's Sun or Moon and leaves the switch to it.
+- Bot link: bridge contract 1.4 tells the bot which toggle keys are on. Older bots still link and simply don't show it.
+
 ## 0.11.0
 
 - Updates: the "new version" popup can now install it. On Windows, Install downloads the release zip, checks it

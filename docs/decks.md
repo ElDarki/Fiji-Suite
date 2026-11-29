@@ -18,8 +18,11 @@ which wakes up as soon as something is not saved.
 
 The pages come in Fiji-chan's two looks: **Sun** and **Moon**. They start in Moon when OBS uses a dark theme
 and in Sun otherwise. The ☀/☾ button switches and remembers the choice on that device, and `?mood=sun` or
-`?mood=moon` at the end of the address fixes the look (handy for a browser dock). A button without its own
-colour takes the look's colours.
+`?mood=moon` at the end of the address fixes the look (handy for a browser dock). Keys always take the look's
+colours; a key's own colour (**Tag colour**) shows as a strip along its top edge, and a deck's colour as a dot on its
+tab. A running key gets a teal ring and dot, and a toggle key that is on is filled teal with a check mark.
+
+Opened from the Fiji-chan bot's dashboard (Decks), the board sits inside the dashboard and follows its Sun or Moon.
 
 ## Buttons and steps
 
@@ -45,6 +48,14 @@ the trigger, or `/$global.name$/` for a variable shared by all buttons.
 
 "Queue presses" makes a second press wait for the first to finish; "Allow overlap" runs both at once. With
 neither, a press while the button is running is ignored.
+
+**Toggle** (`"toggle": true`) makes a key switch on and off: a press, a hotkey or a trigger turns it on and runs its
+steps; the next one turns it off and runs its **On release** list. Letting go of the key does nothing. The board and
+the bot see which toggles are on; every toggle starts off when OBS starts.
+
+**Press and hold** (`"hold": true`) is for risky keys like End stream: on the deck pages the key fires only after it
+is held down for a second (a ring fills round it, then it says "Let go"). Letting go early or sliding off cancels.
+Hotkeys and triggers fire it straight away.
 
 Sounds are mixed into the stream like any audio source. They are also sent to your monitoring device; if you
 hear them twice on stream, set `"sound_monitoring": false` in `decks.json`.
