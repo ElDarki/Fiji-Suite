@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
-## Unreleased
+## 0.10.0
 
 - Transform dock: "Stretch to bounds" and "Scale to inner bounds only" (MaxOnly) were swapped; each now sets the
   bounds type it names.
