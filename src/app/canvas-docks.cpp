@@ -1,6 +1,8 @@
 #include "canvas-docks.hpp"
 #include "canvas-preview.hpp"
 #include "../controller/canvas-controller.hpp"
+#include "../controller/clone-controller.hpp"
+#include "../obs/canvas-clone.hpp"
 #include "../obs/canvas-scenes.hpp"
 #include "../obs/obs-scene-items.hpp"
 
@@ -25,6 +27,29 @@ CanvasDock *makeCanvasDock(obs_data *settings, QWidget *parent)
 CanvasDock *makeCanvasDock(const QString &canvasName, QWidget *parent)
 {
 	return build(new obs::CanvasScenes(canvasName), parent);
+}
+
+namespace {
+// A clone's preview: an OBS display the clone engine draws into.
+class ClonePreview : public ObsDisplayWidget {
+public:
+	explicit ClonePreview(obs::CanvasClone &engine) : engine_(engine)
+	{
+		connect(this, &ObsDisplayWidget::DisplayCreated, this, [this]() { engine_.attachPreview(GetDisplay()); });
+	}
+	~ClonePreview() override { engine_.detachPreview(GetDisplay()); }
+
+private:
+	obs::CanvasClone &engine_;
+};
+} // namespace
+
+CanvasCloneDock *makeCanvasCloneDock(obs_data *settings, QWidget *parent)
+{
+	auto engine = new obs::CanvasClone(settings);
+	auto controller = new controller::CloneController(*engine);
+	engine->setParent(controller);
+	return new CanvasCloneDock(controller, new ClonePreview(*engine), parent);
 }
 
 } // namespace fiji::app

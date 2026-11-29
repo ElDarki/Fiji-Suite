@@ -3,7 +3,7 @@
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
 #include <QCheckBox>
-#include "../docks/canvas-clone-dock.hpp"
+#include "../view/canvas-clone-dock.hpp"
 #include "../view/canvas-dock.hpp"
 #include "../obs/canvas-scenes.hpp"
 #include "../version.h"

@@ -13,7 +13,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include "view/name-dialog.hpp"
-#include "docks/canvas-clone-dock.hpp"
+#include "view/canvas-clone-dock.hpp"
 #include "view/canvas-dock.hpp"
 #include "app/canvas-docks.hpp"
 #include "obs/canvas-scenes.hpp"
@@ -533,7 +533,7 @@ void load_canvas(bool check_new_canvas)
 			if (ccd) {
 				ccd->UpdateSettings(t);
 			} else {
-				ccd = new CanvasCloneDock(t, main_window);
+				ccd = fiji::app::makeCanvasCloneDock(t, main_window);
 				std::string title = name;
 				if (obs_frontend_add_dock_by_id(name, title.c_str(), ccd)) {
 					canvas_clone_docks.push_back(ccd);
@@ -1296,6 +1296,13 @@ bool obs_module_load(void)
 	// layout alone. The bar only exists so the canvas docks, the stats dock and the websocket
 	// requests, which all ask it for the current mode, keep working unmodified.
 	modesTabBar = new QTabBar();
+	CanvasDock::SetModeSource([] {
+		if (!modesTabBar || modesTabBar->currentIndex() < 0) {
+			return QString();
+		}
+		const auto d = modesTabBar->tabData(modesTabBar->currentIndex());
+		return (d.isValid() && !d.toString().isEmpty()) ? d.toString() : modesTabBar->tabText(modesTabBar->currentIndex());
+	});
 	modesTabBar->addTab(QStringLiteral(DOCK_MODE));
 
 	obs_frontend_add_tools_menu_item(

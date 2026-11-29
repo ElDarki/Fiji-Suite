@@ -47,6 +47,7 @@ public:
 
 	// The current mode's name (the modes tab bar), for the per-mode layout; set by the app.
 	static void SetModeSource(std::function<QString()> mode);
+	static QString CurrentMode();
 
 	fiji::obs::CanvasScenes &Engine() const;
 	fiji::controller::CanvasController *Controller() const { return canvas; }

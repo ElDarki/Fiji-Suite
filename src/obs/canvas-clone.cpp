@@ -1,166 +1,79 @@
-#include <obs.hpp>
-#include <obs-frontend-api.h>
-#include <util/config-file.h>
-#include <QCheckBox>
-#include <QScreen>
-#include <QGuiApplication>
-#include <QStyle>
-#include "../app/projectors.hpp"
-#include "canvas-clone-dock.hpp"
+#include "canvas-clone.hpp"
+#include "canvas-scenes.hpp"
 #include "../model/display-fit.hpp"
-#include "../view/icons.hpp"
-#include "../view/canvas-dock.hpp"
+
+#include <obs-frontend-api.h>
 #include <obs-module.h>
-#include <QGroupBox>
-#include <QGuiApplication>
-#include <QLabel>
-#include <QLayout>
-#include <QMenu>
-#include <QScrollArea>
-#include "../view/color.hpp"
-#include "../view/widgets/switching-splitter.hpp"
+#include <obs.hpp>
+#include <util/threading.h>
 
-std::list<CanvasCloneDock *> canvas_clone_docks;
-extern std::list<CanvasDock *> canvas_docks;
-extern QTabBar *modesTabBar;
+#include <QMetaObject>
+#include <QPointer>
 
-extern bool WindowPositionValid(QRect rect);
+#include <algorithm>
+#include <cstring>
+#include <list>
+#include <map>
+#include <string>
 
-CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
-	: QFrame(parent),
-	  preview(new fiji::app::ObsDisplayWidget(this)),
-	  settings(settings_)
+namespace fiji::obs {
+
+namespace {
+QVector<CanvasClone *> &registry()
 {
-	pthread_mutex_init(&replace_sources_mutex, nullptr);
-	obs_enter_graphics();
+	static QVector<CanvasClone *> list;
+	return list;
+}
+} // namespace
 
-	gs_render_start(true);
-	gs_vertex2f(0.0f, 0.0f);
-	gs_vertex2f(0.0f, 1.0f);
-	gs_vertex2f(1.0f, 0.0f);
-	gs_vertex2f(1.0f, 1.0f);
-	box = gs_render_save();
-
-	obs_leave_graphics();
-
-	canvas_split = new SwitchingSplitter;
-	canvas_split->setContentsMargins(0, 0, 0, 0);
-
-	auto c = color_from_int(obs_data_get_int(settings, "color"));
-	setStyleSheet(QString("QFrame{border: 2px solid %1;}").arg(c.name(QColor::HexRgb)));
-
-	auto l = new QBoxLayout(QBoxLayout::TopToBottom, this);
-	l->setContentsMargins(0, 0, 0, 0);
-	setLayout(l);
-	//l->addWidget(preview);
-	l->addWidget(canvas_split);
-	canvas_split->setOrientation(Qt::Vertical);
-	canvas_split->addWidget(preview);
-
-	auto replaceGroup = new QGroupBox(QString::fromUtf8(obs_module_text("Replace")));
-	replaceGroup->setObjectName(QStringLiteral("replaceGroup"));
-	replaceGroup->setContentsMargins(0, 0, 0, 0);
-
-	auto scroll = new QScrollArea;
-	auto replaceWidget = new QFrame;
-	replaceWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-	scroll->setWidget(replaceWidget);
-	scroll->setWidgetResizable(true);
-	scroll->setLineWidth(0);
-	scroll->setFrameShape(QFrame::NoFrame);
-
-	replaceGroup->setLayout(new QBoxLayout(QBoxLayout::TopToBottom));
-	replaceGroup->layout()->setContentsMargins(0, 0, 0, 0);
-	replaceGroup->layout()->addWidget(scroll);
-
-	auto replaceGroupLayout = new QGridLayout();
-	replaceGroupLayout->setContentsMargins(0, 0, 0, 0);
-	replaceGroupLayout->setSpacing(0);
-	replaceWidget->setLayout(replaceGroupLayout);
-
-	replaceGroupLayout->addWidget(new QLabel(QString::fromUtf8(obs_module_text("CanvasCloneReplace"))), 0, 0);
-	replaceGroupLayout->addWidget(new QLabel(QString::fromUtf8(obs_module_text("CanvasCloneReplacement"))), 0, 1);
-
-	for (int i = 0; i < 5; i++) {
-		auto sourceCombo = new QComboBox;
-		sourceCombo->setEditable(true);
-		sourceCombo->insertItem(0, "");
-
-		connect(sourceCombo, &QComboBox::editTextChanged, [this, sourceCombo, i] {
-			auto text = sourceCombo->currentText().trimmed();
-			auto arr = obs_data_get_array(settings, "replace_sources");
-			auto item = obs_data_array_item(arr, i);
-			if (!item) {
-				item = obs_data_create();
-				obs_data_array_push_back(arr, item);
-			} else if (strcmp(obs_data_get_string(item, "source"), text.toUtf8().constData()) == 0) {
-			} else {
-				obs_data_set_string(item, "source", text.toUtf8().constData());
-				LoadReplacements();
-			}
-			obs_data_release(item);
-			obs_data_array_release(arr);
-		});
-
-		auto replaceCombo = new QComboBox;
-		replaceCombo->setEditable(true);
-		replaceCombo->insertItem(0, "");
-
-		connect(replaceCombo, &QComboBox::editTextChanged, [this, replaceCombo, i] {
-			auto text = replaceCombo->currentText().trimmed();
-			auto arr = obs_data_get_array(settings, "replace_sources");
-			auto item = obs_data_array_item(arr, i);
-			if (!item) {
-				item = obs_data_create();
-				obs_data_array_push_back(arr, item);
-			} else if (strcmp(obs_data_get_string(item, "replacement"), text.toUtf8().constData()) == 0) {
-			} else {
-				obs_data_set_string(item, "replacement", text.toUtf8().constData());
-				LoadReplacements();
-			}
-			obs_data_release(item);
-			obs_data_array_release(arr);
-		});
-		replaceGroupLayout->addWidget(sourceCombo, i + 1, 0);
-		replaceGroupLayout->addWidget(replaceCombo, i + 1, 1);
-
-		replaceCombos.push_back(std::make_pair(sourceCombo, replaceCombo));
+// A canvas's size when it has no video info yet: from the canvas or clone that owns it.
+static void knownCanvasSize(obs_canvas_t *c, uint32_t &width, uint32_t &height)
+{
+	for (auto e : CanvasScenes::all()) {
+		if (e->canvas() == c) {
+			width = e->width();
+			height = e->height();
+		}
 	}
-	obs_enum_sources(AddSourceToCombos, this);
+	for (auto e : CanvasClone::all()) {
+		if (e->canvas() == c) {
+			width = e->width();
+			height = e->height();
+		}
+	}
+}
 
-	canvas_split->addWidget(replaceGroup);
+struct CanvasClone::Impl {
+	CanvasClone *self = nullptr;
+	obs_canvas_t *canvas = nullptr;
+	obs_weak_canvas_t *clone = nullptr;
+	gs_vertbuffer_t *box = nullptr;
+	obs_data_t *settings = nullptr;
+	uint32_t canvas_width = 0;
+	uint32_t canvas_height = 0;
+	float zoom = 1.0f;
+	float scrollX = 0.5f;
+	float scrollY = 0.5f;
+	std::list<OBSSource> transition_cache;
+	std::list<OBSSource> scene_cache;
+	std::map<obs_source_t *, obs_weak_source_t *> replace_sources;
+	pthread_mutex_t replace_sources_mutex;
 
-	preview->setObjectName(QStringLiteral("preview"));
-	preview->setMinimumSize(QSize(24, 24));
-	QSizePolicy sizePolicy1(QSizePolicy::Expanding, QSizePolicy::Expanding);
-	sizePolicy1.setHorizontalStretch(0);
-	sizePolicy1.setVerticalStretch(0);
-	sizePolicy1.setHeightForWidth(preview->sizePolicy().hasHeightForWidth());
-	preview->setSizePolicy(sizePolicy1);
+	obs_source_t *DuplicateSource(obs_source_t *source, obs_source_t *current);
+	void DuplicateSceneItem(obs_sceneitem_t *item, obs_sceneitem_t *item2);
+	void DrawBackdrop(float cx, float cy);
+	void SceneDetectReplacedSource(obs_sceneitem_t *item, bool *change_source);
+	void loadReplacements();
+	void setUp();
+	static void DrawPreview(void *data, uint32_t cx, uint32_t cy);
+	static void Tick(void *param, float seconds);
+	static void sourceCreated(void *param, calldata_t *cd);
+	static void sourceRemoved(void *param, calldata_t *cd);
+	static void sourceRenamed(void *param, calldata_t *cd);
+};
 
-	preview->show();
-	connect(preview, &fiji::app::ObsDisplayWidget::DisplayCreated,
-		[this]() { obs_display_add_draw_callback(preview->GetDisplay(), DrawPreview, this); });
-
-	preview->setContextMenuPolicy(Qt::CustomContextMenu);
-	QObject::connect(preview, &QWidget::customContextMenuRequested, [this] {
-		QMenu menu(this);
-		auto projectorMenu = menu.addMenu(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Open.Preview")));
-		fiji::view::Projector::AddMonitorMenu(projectorMenu, this, SLOT(OpenPreviewProjector()));
-		projectorMenu->addSeparator();
-		projectorMenu->addAction(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Window")),
-					 [this] { OpenProjector(-1); });
-		menu.addAction(fiji::view::imageIcon(),
-			       QString::fromUtf8(obs_frontend_get_locale_string("Screenshot")), this, [this] {
-				       auto source = obs_canvas_get_channel(canvas, 0);
-				       if (source) {
-					       obs_frontend_take_source_screenshot(source);
-					       obs_source_release(source);
-				       }
-			       });
-		menu.exec(QCursor::pos());
-	});
-
+void CanvasClone::Impl::setUp()
+{
 	canvas_width = (uint32_t)obs_data_get_int(settings, "width");
 	canvas_height = (uint32_t)obs_data_get_int(settings, "height");
 
@@ -168,7 +81,6 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 	auto clone_canvas = clone_name[0] == '\0' ? obs_get_main_canvas() : obs_get_canvas_by_name(clone_name);
 	if (clone_canvas) {
 		clone = obs_canvas_get_weak_canvas(clone_canvas);
-		obs_canvas_enum_scenes(clone_canvas, AddSourceToCombos, this);
 		obs_video_info ovi;
 		if (obs_canvas_get_video_info(clone_canvas, &ovi)) {
 			if (ovi.base_width > 0) {
@@ -178,18 +90,7 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 				canvas_height = ovi.base_height;
 			}
 		} else {
-			for (const auto &it : canvas_docks) {
-				if (it->GetCanvas() == clone_canvas) {
-					canvas_width = it->GetCanvasWidth();
-					canvas_height = it->GetCanvasHeight();
-				}
-			}
-			for (const auto &it : canvas_clone_docks) {
-				if (it->GetCanvas() == clone_canvas) {
-					canvas_width = it->GetCanvasWidth();
-					canvas_height = it->GetCanvasHeight();
-				}
-			}
+			knownCanvasSize(clone_canvas, canvas_width, canvas_height);
 		}
 		obs_canvas_release(clone_canvas);
 	}
@@ -267,90 +168,11 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 			obs_data_set_int(settings, "height", canvas_height);
 		}
 	}
-	LoadReplacements();
-
-	obs_add_tick_callback(Tick, this);
-
-	auto sh = obs_get_signal_handler();
-	signal_handler_connect(sh, "source_create", source_create, this);
-	signal_handler_connect(sh, "source_remove", source_remove, this);
-	signal_handler_connect(sh, "source_rename", source_rename, this);
-
-	if (modesTabBar) {
-		auto index = modesTabBar->currentIndex();
-		if (index >= 0) {
-			auto d = modesTabBar->tabData(index);
-			if (!d.isNull() && d.isValid() && !d.toString().isEmpty()) {
-				LoadMode(d.toString());
-			} else {
-				LoadMode(modesTabBar->tabText(index));
-			}
-		}
-	}
-
-	auto pa = obs_data_get_array(settings, "projectors");
-	auto count = obs_data_array_count(pa);
-	for (size_t i = 0; i < count; i++) {
-		auto p = obs_data_array_item(pa, i);
-		if (!p) {
-			continue;
-		}
-
-		auto monitor = obs_data_get_int(p, "monitor");
-		OBSProjector *projector =
-			fiji::app::openProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
-
-		auto g = obs_data_get_string(p, "geometry");
-		if (g[0] != '\0' && monitor < 0) {
-			QByteArray byteArray = QByteArray::fromBase64(QByteArray(g));
-			projector->restoreGeometry(byteArray);
-
-			if (!WindowPositionValid(projector->normalGeometry())) {
-				QRect rect = QGuiApplication::primaryScreen()->geometry();
-				projector->setGeometry(QStyle::alignedRect(Qt::LeftToRight, Qt::AlignCenter, size(), rect));
-			}
-
-			if (obs_data_get_bool(p, "alwaysOnTopOverridden")) {
-				projector->SetIsAlwaysOnTop(obs_data_get_bool(p, "alwaysOnTop"), true);
-			}
-		}
-		projectors.emplace_back(projector);
-		obs_data_release(p);
-	}
-	obs_data_array_release(pa);
 }
 
-CanvasCloneDock::~CanvasCloneDock()
+void CanvasClone::Impl::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 {
-	for (auto projector : projectors) {
-		delete projector;
-	}
-	auto sh = obs_get_signal_handler();
-	signal_handler_disconnect(sh, "source_create", source_create, this);
-	signal_handler_disconnect(sh, "source_remove", source_remove, this);
-	signal_handler_disconnect(sh, "source_rename", source_rename, this);
-	canvas_clone_docks.remove(this);
-	obs_remove_tick_callback(Tick, this);
-	obs_data_release(settings);
-	obs_weak_canvas_release(clone);
-	obs_frontend_remove_canvas(canvas);
-	obs_canvas_remove(canvas);
-	obs_canvas_release(canvas);
-	obs_enter_graphics();
-	gs_vertexbuffer_destroy(box);
-	obs_leave_graphics();
-	pthread_mutex_lock(&replace_sources_mutex);
-	for (auto it = replace_sources.begin(); it != replace_sources.end(); it++) {
-		obs_weak_source_release(it->second);
-	}
-	replace_sources.clear();
-	pthread_mutex_unlock(&replace_sources_mutex);
-	pthread_mutex_destroy(&replace_sources_mutex);
-}
-
-void CanvasCloneDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
-{
-	CanvasCloneDock *window = static_cast<CanvasCloneDock *>(data);
+	auto window = static_cast<CanvasClone::Impl *>(data);
 	if (!window || !window->canvas || obs_canvas_removed(window->canvas)) {
 		return;
 	}
@@ -402,10 +224,10 @@ void CanvasCloneDock::DrawPreview(void *data, uint32_t cx, uint32_t cy)
 	gs_viewport_pop();
 }
 
-void CanvasCloneDock::Tick(void *data, float seconds)
+void CanvasClone::Impl::Tick(void *data, float seconds)
 {
 	UNUSED_PARAMETER(seconds);
-	CanvasCloneDock *ccd = static_cast<CanvasCloneDock *>(data);
+	auto ccd = static_cast<CanvasClone::Impl *>(data);
 	if (!ccd->clone) {
 		auto clone_name = obs_data_get_string(ccd->settings, "clone");
 		auto clone_canvas = clone_name[0] == '\0' ? obs_get_main_canvas() : obs_get_canvas_by_name(clone_name);
@@ -443,18 +265,7 @@ void CanvasCloneDock::Tick(void *data, float seconds)
 			ccd->canvas_height = ovi.base_height;
 		}
 	} else {
-		for (const auto &it : canvas_docks) {
-			if (it->GetCanvas() == c) {
-				ccd->canvas_width = it->GetCanvasWidth();
-				ccd->canvas_height = it->GetCanvasHeight();
-			}
-		}
-		for (const auto &it : canvas_clone_docks) {
-			if (it->GetCanvas() == c) {
-				ccd->canvas_width = it->GetCanvasWidth();
-				ccd->canvas_height = it->GetCanvasHeight();
-			}
-		}
+		knownCanvasSize(c, ccd->canvas_width, ccd->canvas_height);
 	}
 	if (obs_canvas_get_video_info(ccd->canvas, &ovi)) {
 		if (ovi.base_width != ccd->canvas_width || ovi.base_height != ccd->canvas_height ||
@@ -493,7 +304,7 @@ void CanvasCloneDock::Tick(void *data, float seconds)
 	obs_canvas_release(c);
 }
 
-void CanvasCloneDock::DrawBackdrop(float cx, float cy)
+void CanvasClone::Impl::DrawBackdrop(float cx, float cy)
 {
 	if (!box) {
 		return;
@@ -527,7 +338,7 @@ void CanvasCloneDock::DrawBackdrop(float cx, float cy)
 	GS_DEBUG_MARKER_END();
 }
 
-void CanvasCloneDock::SceneDetectReplacedSource(obs_sceneitem_t *item, bool *change_source)
+void CanvasClone::Impl::SceneDetectReplacedSource(obs_sceneitem_t *item, bool *change_source)
 {
 	obs_source_t *source = obs_sceneitem_get_source(item);
 	pthread_mutex_lock(&replace_sources_mutex);
@@ -562,7 +373,7 @@ void CanvasCloneDock::SceneDetectReplacedSource(obs_sceneitem_t *item, bool *cha
 	}
 }
 
-obs_source_t *CanvasCloneDock::DuplicateSource(obs_source_t *source, obs_source_t *current)
+obs_source_t *CanvasClone::Impl::DuplicateSource(obs_source_t *source, obs_source_t *current)
 {
 	if (!source) {
 		return nullptr;
@@ -800,7 +611,7 @@ obs_source_t *CanvasCloneDock::DuplicateSource(obs_source_t *source, obs_source_
 	return duplicate;
 }
 
-void CanvasCloneDock::DuplicateSceneItem(obs_sceneitem_t *item, obs_sceneitem_t *item2)
+void CanvasClone::Impl::DuplicateSceneItem(obs_sceneitem_t *item, obs_sceneitem_t *item2)
 {
 	if (!item || !item2) {
 		return;
@@ -878,16 +689,212 @@ void CanvasCloneDock::DuplicateSceneItem(obs_sceneitem_t *item, obs_sceneitem_t 
 	}
 }
 
-void CanvasCloneDock::UpdateSettings(obs_data_t *s)
+
+// A source a replacement can name: an input or a scene, not private, and of the cloned canvas if canvas-bound.
+static bool choosable(CanvasClone::Impl *d, obs_source_t *source)
+{
+	if (!source || obs_obj_is_private(source)) {
+		return false;
+	}
+	auto st = obs_source_get_type(source);
+	if (st != OBS_SOURCE_TYPE_INPUT && st != OBS_SOURCE_TYPE_SCENE) {
+		return false;
+	}
+	obs_canvas_t *c = obs_source_get_canvas(source);
+	if (c) {
+		obs_canvas_t *cc = obs_weak_canvas_get_canvas(d->clone);
+		obs_canvas_release(c);
+		obs_canvas_release(cc);
+		if (cc != c) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void CanvasClone::Impl::loadReplacements()
+{
+	auto clone_name = obs_data_get_string(settings, "clone");
+	OBSCanvasAutoRelease clone_canvas = clone_name[0] == '\0' ? obs_get_main_canvas() : obs_get_canvas_by_name(clone_name);
+	pthread_mutex_lock(&replace_sources_mutex);
+	for (auto &it : replace_sources) {
+		obs_weak_source_release(it.second);
+	}
+	replace_sources.clear();
+	pthread_mutex_unlock(&replace_sources_mutex);
+	OBSDataArrayAutoRelease arr = obs_data_get_array(settings, "replace_sources");
+	const size_t count = obs_data_array_count(arr);
+	for (size_t i = 0; i < count; i++) {
+		OBSDataAutoRelease t = obs_data_array_item(arr, i);
+		if (!t) {
+			continue;
+		}
+		auto src_name = obs_data_get_string(t, "source");
+		auto dst_name = obs_data_get_string(t, "replacement");
+		if (!src_name || !dst_name || src_name[0] == '\0' || dst_name[0] == '\0') {
+			continue;
+		}
+		obs_source_t *src = clone_canvas ? obs_canvas_get_source_by_name(clone_canvas, src_name) : nullptr;
+		if (!src) {
+			src = obs_get_source_by_name(src_name);
+		}
+		obs_source_t *dst = clone_canvas ? obs_canvas_get_source_by_name(clone_canvas, dst_name) : nullptr;
+		if (!dst) {
+			dst = obs_get_source_by_name(dst_name);
+		}
+		if (src && dst && src != dst) {
+			pthread_mutex_lock(&replace_sources_mutex);
+			replace_sources[src] = obs_source_get_weak_source(dst);
+			pthread_mutex_unlock(&replace_sources_mutex);
+		}
+		obs_source_release(src);
+		obs_source_release(dst);
+	}
+}
+
+static void post(CanvasClone *self, std::function<void(CanvasClone *)> f)
+{
+	QPointer<CanvasClone> guard(self);
+	QMetaObject::invokeMethod(self, [guard, f] {
+		if (guard)
+			f(guard.data());
+	});
+}
+
+void CanvasClone::Impl::sourceCreated(void *param, calldata_t *cd)
+{
+	auto d = static_cast<Impl *>(param);
+	auto source = static_cast<obs_source_t *>(calldata_ptr(cd, "source"));
+	if (!choosable(d, source)) {
+		return;
+	}
+	const QString name = QString::fromUtf8(obs_source_get_name(source));
+	const QString uuid = QString::fromUtf8(obs_source_get_uuid(source));
+	post(d->self, [name, uuid](CanvasClone *c) { emit c->sourceAdded(name, uuid); });
+}
+
+void CanvasClone::Impl::sourceRemoved(void *param, calldata_t *cd)
+{
+	auto d = static_cast<Impl *>(param);
+	auto source = static_cast<obs_source_t *>(calldata_ptr(cd, "source"));
+	pthread_mutex_lock(&d->replace_sources_mutex);
+	for (auto it = d->replace_sources.begin(); it != d->replace_sources.end();) {
+		if (it->first == source || obs_weak_source_references_source(it->second, source)) {
+			obs_weak_source_release(it->second);
+			it = d->replace_sources.erase(it);
+		} else {
+			++it;
+		}
+	}
+	pthread_mutex_unlock(&d->replace_sources_mutex);
+	const QString name = QString::fromUtf8(obs_source_get_name(source));
+	post(d->self, [name](CanvasClone *c) { emit c->sourceRemoved(name); });
+}
+
+void CanvasClone::Impl::sourceRenamed(void *param, calldata_t *cd)
+{
+	auto d = static_cast<Impl *>(param);
+	auto source = static_cast<obs_source_t *>(calldata_ptr(cd, "source"));
+	const QString prev = QString::fromUtf8(calldata_string(cd, "prev_name"));
+	const QString name = QString::fromUtf8(obs_source_get_name(source));
+	const QString uuid = QString::fromUtf8(obs_source_get_uuid(source));
+	const bool add = choosable(d, source);
+	post(d->self, [prev, name, uuid, add](CanvasClone *c) {
+		emit c->sourceRemoved(prev);
+		if (add)
+			emit c->sourceAdded(name, uuid);
+	});
+}
+
+CanvasClone::CanvasClone(obs_data *settings, QObject *parent) : QObject(parent), d(std::make_unique<Impl>())
+{
+	d->self = this;
+	d->settings = settings;
+	pthread_mutex_init(&d->replace_sources_mutex, nullptr);
+	obs_enter_graphics();
+	gs_render_start(true);
+	gs_vertex2f(0.0f, 0.0f);
+	gs_vertex2f(0.0f, 1.0f);
+	gs_vertex2f(1.0f, 0.0f);
+	gs_vertex2f(1.0f, 1.0f);
+	d->box = gs_render_save();
+	obs_leave_graphics();
+	registry().append(this);
+	d->setUp();
+	d->loadReplacements();
+	obs_add_tick_callback(Impl::Tick, d.get());
+	auto sh = obs_get_signal_handler();
+	signal_handler_connect(sh, "source_create", Impl::sourceCreated, d.get());
+	signal_handler_connect(sh, "source_remove", Impl::sourceRemoved, d.get());
+	signal_handler_connect(sh, "source_rename", Impl::sourceRenamed, d.get());
+}
+
+CanvasClone::~CanvasClone()
+{
+	auto sh = obs_get_signal_handler();
+	signal_handler_disconnect(sh, "source_create", Impl::sourceCreated, d.get());
+	signal_handler_disconnect(sh, "source_remove", Impl::sourceRemoved, d.get());
+	signal_handler_disconnect(sh, "source_rename", Impl::sourceRenamed, d.get());
+	registry().removeAll(this);
+	obs_remove_tick_callback(Impl::Tick, d.get());
+	obs_data_release(d->settings);
+	obs_weak_canvas_release(d->clone);
+	obs_frontend_remove_canvas(d->canvas);
+	obs_canvas_remove(d->canvas);
+	obs_canvas_release(d->canvas);
+	obs_enter_graphics();
+	gs_vertexbuffer_destroy(d->box);
+	obs_leave_graphics();
+	pthread_mutex_lock(&d->replace_sources_mutex);
+	for (auto &it : d->replace_sources) {
+		obs_weak_source_release(it.second);
+	}
+	d->replace_sources.clear();
+	pthread_mutex_unlock(&d->replace_sources_mutex);
+	pthread_mutex_destroy(&d->replace_sources_mutex);
+}
+
+QVector<CanvasClone *> CanvasClone::all()
+{
+	return registry();
+}
+
+obs_canvas *CanvasClone::canvas() const
+{
+	return d->canvas;
+}
+
+QString CanvasClone::uuid() const
+{
+	return d->canvas ? QString::fromUtf8(obs_canvas_get_uuid(d->canvas)) : QString();
+}
+
+uint32_t CanvasClone::width() const
+{
+	return d->canvas_width;
+}
+
+uint32_t CanvasClone::height() const
+{
+	return d->canvas_height;
+}
+
+long long CanvasClone::color() const
+{
+	return obs_data_get_int(d->settings, "color");
+}
+
+void CanvasClone::updateSettings(obs_data *s)
 {
 	if (s) {
-		obs_data_release(settings);
-		settings = s;
+		obs_data_release(d->settings);
+		d->settings = s;
 	}
-
-	auto c = color_from_int(obs_data_get_int(settings, "color"));
-	setStyleSheet(QString("QFrame{border: 2px solid %1;}").arg(c.name(QColor::HexRgb)));
-
+	auto &settings = d->settings;
+	auto &clone = d->clone;
+	auto &canvas = d->canvas;
+	auto &canvas_width = d->canvas_width;
+	auto &canvas_height = d->canvas_height;
 	obs_weak_canvas_release(clone);
 	clone = nullptr;
 	auto clone_name = obs_data_get_string(settings, "clone");
@@ -903,18 +910,7 @@ void CanvasCloneDock::UpdateSettings(obs_data_t *s)
 				canvas_height = ovi.base_height;
 			}
 		} else {
-			for (const auto &it : canvas_docks) {
-				if (it->GetCanvas() == clone_canvas) {
-					canvas_width = it->GetCanvasWidth();
-					canvas_height = it->GetCanvasHeight();
-				}
-			}
-			for (const auto &it : canvas_clone_docks) {
-				if (it->GetCanvas() == clone_canvas) {
-					canvas_width = it->GetCanvasWidth();
-					canvas_height = it->GetCanvasHeight();
-				}
-			}
+			knownCanvasSize(clone_canvas, canvas_width, canvas_height);
 		}
 		obs_canvas_release(clone_canvas);
 	} else {
@@ -940,310 +936,135 @@ void CanvasCloneDock::UpdateSettings(obs_data_t *s)
 		blog(LOG_INFO, "[Fiji Suite] Canvas '%s' reset video %ux%u", obs_canvas_get_name(canvas), canvas_width,
 		     canvas_height);
 	}
-	LoadReplacements();
+	d->loadReplacements();
+	emit replacementsChanged();
 }
 
-bool CanvasCloneDock::AddSourceToCombos(void *param, obs_source_t *source)
+QVector<CanvasClone::SourceChoice> CanvasClone::sourceChoices() const
 {
-	if (!source) {
+	struct Ctx {
+		Impl *d;
+		QVector<SourceChoice> list;
+	} ctx{d.get(), {}};
+	auto add = [](void *param, obs_source_t *source) {
+		auto c = static_cast<Ctx *>(param);
+		if (choosable(c->d, source)) {
+			c->list.append({QString::fromUtf8(obs_source_get_name(source)), QString::fromUtf8(obs_source_get_uuid(source))});
+		}
 		return true;
-	}
-	if (obs_obj_is_private(source)) {
-		return true;
-	}
-	auto st = obs_source_get_type(source);
-	if (st != OBS_SOURCE_TYPE_INPUT && st != OBS_SOURCE_TYPE_SCENE) {
-		return true;
-	}
-	auto this_ = (CanvasCloneDock *)param;
-	auto canvas = obs_source_get_canvas(source);
-	if (canvas) {
-		auto cc = obs_weak_canvas_get_canvas(this_->clone);
-		obs_canvas_release(canvas);
+	};
+	obs_enum_sources(add, &ctx);
+	if (obs_canvas_t *cc = obs_weak_canvas_get_canvas(d->clone)) {
+		obs_canvas_enum_scenes(cc, add, &ctx);
 		obs_canvas_release(cc);
-		if (cc != canvas) {
-			return true;
-		}
 	}
-
-	auto name = QString::fromUtf8(obs_source_get_name(source));
-	auto id = QString::fromUtf8(obs_source_get_uuid(source));
-
-	int index = 0;
-	auto combo = this_->replaceCombos[0].first;
-	while (index < combo->count() && combo->itemText(index).compare(name, Qt::CaseInsensitive) < 0) {
-		index++;
-	}
-
-	for (auto it = this_->replaceCombos.begin(); it != this_->replaceCombos.end(); ++it) {
-		it->first->insertItem(index, name, id);
-		it->second->insertItem(index, name, id);
-	}
-	return true;
+	std::stable_sort(ctx.list.begin(), ctx.list.end(),
+			 [](const SourceChoice &a, const SourceChoice &b) { return a.name.compare(b.name, Qt::CaseInsensitive) < 0; });
+	return ctx.list;
 }
 
-void CanvasCloneDock::LoadReplacements()
+QVector<QPair<QString, QString>> CanvasClone::replacements() const
 {
-	auto clone_name = obs_data_get_string(settings, "clone");
-	auto clone_canvas = clone_name[0] == '\0' ? obs_get_main_canvas() : obs_get_canvas_by_name(clone_name);
-	pthread_mutex_lock(&replace_sources_mutex);
-	for (auto it = replace_sources.begin(); it != replace_sources.end(); it++) {
-		obs_weak_source_release(it->second);
+	QVector<QPair<QString, QString>> out(Replacements);
+	OBSDataArrayAutoRelease arr = obs_data_get_array(d->settings, "replace_sources");
+	const size_t count = obs_data_array_count(arr);
+	for (size_t i = 0; i < count && int(i) < Replacements; i++) {
+		OBSDataAutoRelease t = obs_data_array_item(arr, i);
+		if (t) {
+			out[int(i)] = {QString::fromUtf8(obs_data_get_string(t, "source")),
+				       QString::fromUtf8(obs_data_get_string(t, "replacement"))};
+		}
 	}
-	replace_sources.clear();
-	pthread_mutex_unlock(&replace_sources_mutex);
-	obs_data_array_t *arr = obs_data_get_array(settings, "replace_sources");
-	size_t count = obs_data_array_count(arr);
+	return out;
+}
+
+void CanvasClone::setReplacement(int index, bool replacement, const QString &name)
+{
+	const char *key = replacement ? "replacement" : "source";
+	OBSDataArrayAutoRelease arr = obs_data_get_array(d->settings, "replace_sources");
+	OBSDataAutoRelease item = obs_data_array_item(arr, size_t(index));
+	if (!item) {
+		item = obs_data_create();
+		obs_data_array_push_back(arr, item);
+	} else if (strcmp(obs_data_get_string(item, key), name.toUtf8().constData()) != 0) {
+		obs_data_set_string(item, key, name.toUtf8().constData());
+		d->loadReplacements();
+	}
+}
+
+QString CanvasClone::storedString(const QString &key) const
+{
+	return QString::fromUtf8(obs_data_get_string(d->settings, key.toUtf8().constData()));
+}
+
+bool CanvasClone::storedBool(const QString &key, bool fallback) const
+{
+	obs_data_set_default_bool(d->settings, key.toUtf8().constData(), fallback);
+	return obs_data_get_bool(d->settings, key.toUtf8().constData());
+}
+
+void CanvasClone::setStoredString(const QString &key, const QString &value)
+{
+	obs_data_set_string(d->settings, key.toUtf8().constData(), value.toUtf8().constData());
+}
+
+void CanvasClone::setStoredBool(const QString &key, bool value)
+{
+	obs_data_set_bool(d->settings, key.toUtf8().constData(), value);
+}
+
+QVector<model::SavedProjector> CanvasClone::savedProjectors() const
+{
+	QVector<model::SavedProjector> out;
+	OBSDataArrayAutoRelease pa = obs_data_get_array(d->settings, "projectors");
+	const size_t count = obs_data_array_count(pa);
 	for (size_t i = 0; i < count; i++) {
-		obs_data_t *t = obs_data_array_item(arr, i);
-		if (!t) {
-			replaceCombos[i].first->setCurrentIndex(0);
-			replaceCombos[i].second->setCurrentIndex(0);
+		OBSDataAutoRelease p = obs_data_array_item(pa, i);
+		if (!p) {
 			continue;
 		}
-		auto src_name = obs_data_get_string(t, "source");
-		if (i < replaceCombos.size()) {
-			if (src_name && src_name[0] != '\0') {
-				replaceCombos[i].first->setCurrentText(QString::fromUtf8(src_name));
-			} else {
-				replaceCombos[i].first->setCurrentIndex(0);
-			}
-		}
-		auto dst_name = obs_data_get_string(t, "replacement");
-		if (i < replaceCombos.size()) {
-			if (dst_name && dst_name[0] != '\0') {
-				replaceCombos[i].second->setCurrentText(QString::fromUtf8(dst_name));
-			} else {
-				replaceCombos[i].second->setCurrentIndex(0);
-			}
-		}
-		if (!src_name || !dst_name || src_name[0] == '\0' || dst_name[0] == '\0') {
-			obs_data_release(t);
-			continue;
-		}
-		obs_source_t *src = clone_canvas ? obs_canvas_get_source_by_name(clone_canvas, src_name) : nullptr;
-		if (!src) {
-			src = obs_get_source_by_name(src_name);
-		}
-		obs_source_t *dst = clone_canvas ? obs_canvas_get_source_by_name(clone_canvas, dst_name) : nullptr;
-		if (!dst) {
-			dst = obs_get_source_by_name(dst_name);
-		}
-		if (src && dst && src != dst) {
-			pthread_mutex_lock(&replace_sources_mutex);
-			replace_sources[src] = obs_source_get_weak_source(dst);
-			pthread_mutex_unlock(&replace_sources_mutex);
-		}
-		obs_source_release(src);
-		obs_source_release(dst);
-		obs_data_release(t);
+		model::SavedProjector s;
+		s.monitor = (int)obs_data_get_int(p, "monitor");
+		s.geometry = QByteArray::fromBase64(QByteArray(obs_data_get_string(p, "geometry")));
+		s.alwaysOnTop = obs_data_get_bool(p, "alwaysOnTop");
+		s.alwaysOnTopOverridden = obs_data_get_bool(p, "alwaysOnTopOverridden");
+		out.append(s);
 	}
-	obs_data_array_release(arr);
-	obs_canvas_release(clone_canvas);
+	return out;
 }
 
-void CanvasCloneDock::source_create(void *param, calldata_t *cd)
+void CanvasClone::setSavedProjectors(const QVector<model::SavedProjector> &projectors)
 {
-	auto source = (obs_source_t *)calldata_ptr(cd, "source");
-	AddSourceToCombos(param, source);
-}
-
-void CanvasCloneDock::source_remove(void *param, calldata_t *cd)
-{
-	auto source = (obs_source_t *)calldata_ptr(cd, "source");
-	auto this_ = (CanvasCloneDock *)param;
-	pthread_mutex_lock(&this_->replace_sources_mutex);
-	for (auto it = this_->replace_sources.begin(); it != this_->replace_sources.end();) {
-		if (it->first == source || obs_weak_source_references_source(it->second, source)) {
-			obs_weak_source_release(it->second);
-			it = this_->replace_sources.erase(it);
-		} else {
-			++it;
+	OBSDataArrayAutoRelease pa = obs_data_array_create();
+	for (const auto &s : projectors) {
+		OBSDataAutoRelease p = obs_data_create();
+		obs_data_set_int(p, "monitor", s.monitor);
+		obs_data_set_string(p, "geometry", s.geometry.toBase64().constData());
+		if (s.alwaysOnTopOverridden) {
+			obs_data_set_bool(p, "alwaysOnTop", s.alwaysOnTop);
 		}
-	}
-	pthread_mutex_unlock(&this_->replace_sources_mutex);
-	this_->RemoveSource(QString::fromUtf8(obs_source_get_name(source)));
-}
-
-void CanvasCloneDock::source_rename(void *param, calldata_t *cd)
-{
-	auto source = (obs_source_t *)calldata_ptr(cd, "source");
-	auto this_ = (CanvasCloneDock *)param;
-	this_->RemoveSource(QString::fromUtf8(calldata_string(cd, "prev_name")));
-	AddSourceToCombos(param, source);
-}
-
-void CanvasCloneDock::RemoveSource(QString source_name)
-{
-	for (auto it = replaceCombos.begin(); it != replaceCombos.end(); ++it) {
-		int index = it->first->findText(source_name, Qt::MatchFixedString);
-		if (index >= 0) {
-			it->first->removeItem(index);
-		}
-		index = it->second->findText(source_name, Qt::MatchFixedString);
-		if (index >= 0) {
-			it->second->removeItem(index);
-		}
-	}
-}
-
-void CanvasCloneDock::SaveSettings(bool closing, QString mode)
-{
-	if (closing) {
-		return;
-	}
-
-	auto pa = obs_data_array_create();
-	for (auto projector : projectors) {
-		auto p = obs_data_create();
-		obs_data_set_int(p, "monitor", projector->GetMonitor());
-		obs_data_set_string(p, "geometry", projector->saveGeometry().toBase64().constData());
-		if (projector->IsAlwaysOnTopOverridden()) {
-			obs_data_set_bool(p, "alwaysOnTop", projector->IsAlwaysOnTop());
-		}
-		obs_data_set_bool(p, "alwaysOnTopOverridden", projector->IsAlwaysOnTopOverridden());
+		obs_data_set_bool(p, "alwaysOnTopOverridden", s.alwaysOnTopOverridden);
 		obs_data_array_push_back(pa, p);
-		obs_data_release(p);
 	}
-	obs_data_set_array(settings, "projectors", pa);
-	obs_data_array_release(pa);
-
-	auto state = canvas_split->saveState();
-	auto b64 = state.toBase64();
-	auto state_chars = b64.constData();
-	if (mode.isEmpty() && modesTabBar) {
-		auto d = modesTabBar->tabData(modesTabBar->currentIndex());
-		if (!d.isNull() && d.isValid() && !d.toString().isEmpty()) {
-			mode = d.toString();
-		} else {
-			mode = modesTabBar->tabText(modesTabBar->currentIndex());
-		}
-	}
-	std::string setting_name = "canvas_split";
-	if (!mode.isEmpty()) {
-		setting_name += "_" + mode.toStdString();
-	}
-	obs_data_set_string(settings, setting_name.c_str(), state_chars);
-	setting_name = "canvas_split_automatic";
-	if (!mode.isEmpty()) {
-		setting_name += "_" + mode.toStdString();
-	}
-	obs_data_set_bool(settings, setting_name.c_str(), canvas_split->automaticSwitching);
-	setting_name = "canvas_split_horizontal";
-	if (!mode.isEmpty()) {
-		setting_name += "_" + mode.toStdString();
-	}
-	obs_data_set_bool(settings, setting_name.c_str(), canvas_split->orientation() == Qt::Horizontal);
-	setting_name = "canvas_split_order";
-	if (!mode.isEmpty()) {
-		setting_name += "_" + mode.toStdString();
-	}
-	obs_data_set_string(settings, setting_name.c_str(), canvas_split->savePanelOrder().toUtf8().constData());
+	obs_data_set_array(d->settings, "projectors", pa);
 }
 
-void CanvasCloneDock::LoadMode(QString mode)
+void CanvasClone::screenshot()
 {
-	canvas_split->blockSignals(true);
-	std::string setting_name = "canvas_split_" + mode.toStdString();
-	auto state = obs_data_get_string(settings, setting_name.c_str());
-	if (state[0] == '\0') {
-		setting_name = "canvas_split_" + mode.toLower().toStdString();
-		state = obs_data_get_string(settings, setting_name.c_str());
+	OBSSourceAutoRelease source = obs_canvas_get_channel(d->canvas, 0);
+	if (source) {
+		obs_frontend_take_source_screenshot(source);
 	}
-	setting_name = "canvas_split_automatic_" + mode.toStdString();
-	obs_data_set_default_bool(settings, setting_name.c_str(), true);
-	canvas_split->automaticSwitching = obs_data_get_bool(settings, setting_name.c_str());
-	setting_name = "canvas_split_horizontal_" + mode.toStdString();
-	canvas_split->setOrientation(obs_data_get_bool(settings, setting_name.c_str()) ? Qt::Horizontal : Qt::Vertical);
-	setting_name = "canvas_split_order_" + mode.toStdString();
-	auto order = obs_data_get_string(settings, setting_name.c_str());
-	if (order[0] != '\0') {
-		canvas_split->restorePanelOrder(QString::fromUtf8(order));
-	}
-	if (state[0] != '\0') {
-		canvas_split->restoreState(QByteArray::fromBase64(state));
-	}
-	canvas_split->blockSignals(false);
 }
 
-void CanvasCloneDock::reset_live_state()
+void CanvasClone::attachPreview(obs_display *display)
 {
-	canvas_split->setSizes({1, 0});
+	obs_display_add_draw_callback(display, Impl::DrawPreview, d.get());
 }
 
-void CanvasCloneDock::reset_build_state()
+void CanvasClone::detachPreview(obs_display *display)
 {
-	auto w = width();
-	auto h = height();
-	if (w > h) {
-		canvas_split->setSizes({w * 2 / 3, w / 3});
-	} else {
-		canvas_split->setSizes({h * 2 / 3, h / 3});
-	}
+	obs_display_remove_draw_callback(display, Impl::DrawPreview, d.get());
 }
 
-void CanvasCloneDock::SetPanelVisible(const QString &panel_name, bool visible)
-{
-	if (panel_name == "canvas") {
-		auto canvas_sizes = canvas_split->sizes();
-		if (canvas_sizes[0] == 0 && visible) {
-			canvas_split->setSizes({1, canvas_sizes[1] > 0 ? 1 : 0});
-		} else if (canvas_sizes[0] > 0 && !visible) {
-			canvas_split->setSizes({0, 1});
-		}
-	} else if (panel_name == "sources") {
-		auto canvas_sizes = canvas_split->sizes();
-		if (canvas_sizes[1] == 0 && visible) {
-			canvas_split->setSizes({canvas_sizes[0] > 0 ? 1 : 0, 1});
-		} else if (canvas_sizes[1] > 0 && !visible) {
-			canvas_split->setSizes({1, 0});
-		}
-	}
-}
-
-void CanvasCloneDock::DeleteProjector(OBSProjector *projector)
-{
-	for (size_t i = 0; i < projectors.size(); i++) {
-		if (projectors[i] == projector) {
-			projectors[i]->deleteLater();
-			projectors.erase(projectors.begin() + i);
-			break;
-		}
-	}
-}
-
-OBSProjector *CanvasCloneDock::OpenProjector(int monitor)
-{
-	/* seriously?  10 monitors? */
-	if (monitor > 9 || monitor > QGuiApplication::screens().size() - 1) {
-		return nullptr;
-	}
-	auto config = obs_frontend_get_user_config();
-	if (!config) {
-		return nullptr;
-	}
-
-	bool closeProjectors = config_get_bool(config, "BasicWindow", "CloseExistingProjectors");
-
-	if (closeProjectors && monitor > -1) {
-		for (size_t i = projectors.size(); i > 0; i--) {
-			size_t idx = i - 1;
-			if (projectors[idx]->GetMonitor() == monitor) {
-				DeleteProjector(projectors[idx]);
-			}
-		}
-	}
-
-	OBSProjector *projector = fiji::app::openProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
-
-	projectors.emplace_back(projector);
-
-	return projector;
-}
-
-
-void CanvasCloneDock::OpenPreviewProjector()
-{
-	int monitor = sender()->property("monitor").toInt();
-	OpenProjector(monitor);
-}
+} // namespace fiji::obs

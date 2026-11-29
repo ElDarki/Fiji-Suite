@@ -56,6 +56,11 @@ static QString currentMode()
 	return modeSource() ? modeSource()() : QString();
 }
 
+QString CanvasDock::CurrentMode()
+{
+	return currentMode();
+}
+
 static bool WindowPositionValid(QRect rect)
 {
 	for (QScreen *screen : QGuiApplication::screens()) {
