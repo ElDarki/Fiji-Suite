@@ -240,6 +240,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/frontend-settings.hpp
   src/obs/canvas-editor.cpp
   src/obs/obs-scene-items.cpp
+  src/obs/canvas-scenes.cpp
+  src/obs/canvas-scenes.hpp
   src/obs/scene-undo.cpp
   src/obs/scene-undo.hpp
   src/obs/obs-scene-items.hpp
