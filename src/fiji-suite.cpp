@@ -1,4 +1,6 @@
 #include "view/config-dialog.hpp"
+#include "obs/obs-scene-items.hpp"
+#include <QPointer>
 #include "obs/settings-catalog.hpp"
 #include "obs/obs-hotkeys.hpp"
 #include "controller/settings-controller.hpp"
@@ -15,7 +17,7 @@
 #include "view/projector.hpp"
 #include "controller/multiview-controller.hpp"
 #include "docks/scenes-dock.hpp"
-#include "docks/sources-dock.hpp"
+#include "view/sources-dock.hpp"
 #include "bridge/bot-link.hpp"
 #include "controller/command-dispatcher.hpp"
 #include "controller/deck-controller.hpp"
@@ -301,6 +303,8 @@ long long fiji_canvas_color(const char *canvas_name)
 }
 ScenesDock *scenes_dock = nullptr;
 SourcesDock *sources_dock = nullptr;
+// The Sources dock's port; the Scenes dock tells it which scene to follow.
+QPointer<fiji::obs::ObsSceneItems> sources_scene_items;
 // The Transitions dock's parts: OBS's own transitions and the catalogue (adapter), and the controller, which works on
 // the canvas the Scenes dock shows. Made with the docks; the dock itself is OBS's to delete.
 struct TransitionsParts {
@@ -1394,7 +1398,10 @@ bool obs_module_load(void)
 	obs_frontend_add_dock_by_id("FijiSuiteStats", obs_module_text("FijiSuiteStats"), stats_dock);
 	scenes_dock = new ScenesDock(main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteScenes", obs_module_text("FijiSuiteScenes"), scenes_dock);
-	sources_dock = new SourcesDock(main_window);
+	sources_scene_items = new fiji::obs::ObsSceneItems({}, nullptr, nullptr);
+	sources_dock = new SourcesDock(sources_scene_items, main_window);
+	sources_scene_items->setParent(sources_dock);
+	QObject::connect(sources_dock, &QObject::destroyed, [] { sources_dock = nullptr; });
 	obs_frontend_add_dock_by_id("FijiSuiteSources", obs_module_text("FijiSuiteSources"), sources_dock);
 	transitions = new TransitionsParts;
 	{

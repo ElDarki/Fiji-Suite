@@ -8,6 +8,7 @@
 #include "../obs/canvas-editor.hpp"
 #include "../view/source-tree.hpp"
 #include "../obs/obs-scene-items.hpp"
+#include "../view/sources-panel.hpp"
 #include <obs.hpp>
 #include <obs-frontend-api.h>
 #include "../view/widgets/switching-splitter.hpp"
@@ -36,7 +37,6 @@ private:
 	friend class CanvasDockTransitions;
 	std::unique_ptr<fiji::obs::TransitionSet> transitionSet;
 	friend class ScenesDock;
-	friend class SourcesDock;
 	friend class TransitionsDock;
 	std::string canvas_name;
 	// what the dock and its editor share (the editor reads it while drawing and editing)
@@ -67,6 +67,7 @@ private:
 
 	SourceTree *sourceList = nullptr;
 	fiji::obs::ObsSceneItems *sceneItems_ = nullptr;
+	fiji::view::SourcesPanel *sourcesPanel_ = nullptr;
 	QListWidget *sceneList = nullptr;
 	QComboBox *sceneCombo = nullptr;
 	bool hideScenes = true;
@@ -113,15 +114,7 @@ private:
 	void SetLinkedScene(obs_source_t *scene, const QString &linkedScene);
 	obs_source_t *GetTransition(const char *transition_name);
 	bool SwapTransition(obs_source_t *transition);
-	void ShowSourcesContextMenu(obs_sceneitem_t *item);
-	static void AddSceneItemMenuItems(QMenu *popup, OBSSceneItem sceneItem);
-	static void AddCopyPasteMenuItems(QMenu *popup, OBSSceneItem sceneItem, OBSScene scene);
-	static void AddGroupMenuItems(SourceTree *sl, QMenu *popup);
-	static QMenu *CreateVisibilityTransitionMenu(bool visible, obs_sceneitem_t *sceneItem);
 
-	static QMenu *CreateAddSourcePopupMenu(QWidget *parent);
-	static void LoadSourceTypeMenu(QMenu *menu, const char *type);
-	static void AddSourceTypeToMenu(QMenu *popup, const char *source_type, const char *name);
 	void ShowScenesContextMenu(QListWidgetItem *widget_item);
 	void SetGridMode(bool checked);
 	bool IsGridMode();
@@ -143,8 +136,6 @@ private:
 	static void SceneReordered(void *data, calldata_t *params);
 	static void SceneRefreshed(void *data, calldata_t *params);
 	static void transition_override_stop(void *data, calldata_t *);
-	static bool add_sources_of_type_to_menu(void *param, obs_source_t *source);
-	static bool selected_items(obs_scene_t *scene, obs_sceneitem_t *item, void *param);
 
 	static void source_add(void *p, calldata_t *calldata);
 	static void source_rename(void *p, calldata_t *calldata);
@@ -155,14 +146,10 @@ private:
 
 	static bool LogSceneItem(obs_scene_t *, obs_sceneitem_t *item, void *v_val);
 	static void LogFilter(obs_source_t *, obs_source_t *filter, void *v_val);
-	static void check_descendant(obs_source_t *parent, obs_source_t *child, void *param);
 
-	static bool save_undo_source_enum(obs_scene_t *, obs_sceneitem_t *item, void *p);
 	static void undo_redo_scene(const char *json);
 	static std::string backup_scene(obs_scene_t *scene);
 private slots:
-	void AddSourceFromAction();
-	void AddSourceToScene(OBSSource source);
 	void SceneAdded(const QString name);
 	void SceneRemoved(const QString name);
 	void AddSceneItem(OBSSceneItem item, bool no_select = false);
@@ -215,8 +202,3 @@ public:
 	void RemoveTransition(const char *transition_name);
 };
 
-struct descendant_info {
-	bool exists;
-	obs_weak_source_t *target;
-	obs_source_t *target2;
-};

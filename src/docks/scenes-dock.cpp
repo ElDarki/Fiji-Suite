@@ -1,7 +1,8 @@
 #include "../view/name-dialog.hpp"
 #include "canvas-dock.hpp"
 #include "scenes-dock.hpp"
-#include "sources-dock.hpp"
+#include "../obs/obs-scene-items.hpp"
+#include <QPointer>
 #include "canvas-dock.hpp"
 #include <obs-frontend-api.h>
 #include <obs-module.h>
@@ -22,7 +23,7 @@
 
 void fiji_emit_event(const char *event, obs_data_t *data);
 bool fiji_events_wanted();
-extern SourcesDock *sources_dock;
+extern QPointer<fiji::obs::ObsSceneItems> sources_scene_items;
 // The Transitions dock follows the canvas shown here (fiji-suite.cpp).
 void fiji_transitions_use_canvas(obs_canvas_t *canvas, CanvasDock *canvasDock);
 void fiji_transitions_current_changed();
@@ -1032,8 +1033,8 @@ void ScenesDock::UpdateCurrentScene()
 	if (!current_scene) {
 		return;
 	}
-	if (sources_dock) {
-		sources_dock->SetScene(current_scene);
+	if (sources_scene_items) {
+		sources_scene_items->followScene(current_scene);
 	}
 	auto items = sceneList->findItems(QString::fromUtf8(obs_source_get_name(current_scene)), Qt::MatchExactly);
 	obs_source_release(current_scene);
