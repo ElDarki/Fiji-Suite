@@ -227,7 +227,11 @@ void BridgeAcl::onPluginEvent(const QString &name, const QJsonObject &data)
 	if (name == "say") {
 		sendEvent("chat.say", {{"text", text("text").left(kChatLimit)}});
 	} else if (name == "button_state") {
-		sendEvent("deck.key", {{"button", text("button")}, {"running", data.value("running").toBool()}});
+		QJsonObject key{{"button", text("button")}, {"running", data.value("running").toBool()}};
+		if (data.value("on").isBool()) { // a toggle key (contract 1.4)
+			key.insert("on", data.value("on").toBool());
+		}
+		sendEvent("deck.key", key);
 	} else if (name == "deck_notification") {
 		sendEvent("deck.notice", {{"text", text("text")}});
 	} else if (name == "decks_changed") {
@@ -338,6 +342,7 @@ QJsonObject BridgeAcl::wireSnapshot(const model::ObsSnapshot &s)
 		}
 		payload.insert("decks", decks);
 		payload.insert("running", QJsonArray::fromStringList(s.running));
+		payload.insert("on", QJsonArray::fromStringList(s.on));
 	}
 	return payload;
 }

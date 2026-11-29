@@ -8,7 +8,10 @@
 //
 // Actions: deck.list {} -> {decks}; deck.save {deck} -> {deck}; deck.delete {id}; deck.press / deck.fire {button,
 // vars?}; deck.release {button}; deck.stop {button | "all"}; deck.triggers {} -> {triggers}; deck.state {} ->
-// {running: [ids], keys: {id: state}}.
+// {running: [ids], keys: {id: state}, on: [ids]}.
+//
+// A toggle key ("toggle": true) flips with each press or fire: turning it on runs its steps, turning it off runs its
+// release list. deck.release leaves a toggle alone (letting go of the key does not switch it back).
 
 #include "../model/deck-engine.hpp"
 #include "command-dispatcher.hpp"
@@ -23,7 +26,8 @@ class DeckModel;
 }
 namespace fiji::state {
 class DeckKeys;
-}
+class DeckToggles;
+} // namespace fiji::state
 namespace fiji::obs {
 class DeckSteps;
 class DeckHotkeys;
@@ -35,8 +39,8 @@ class DeckController final : public QObject, public CommandHandler, private deck
 	Q_OBJECT
 
 public:
-	DeckController(model::DeckModel &model, state::DeckKeys &keys, obs::DeckSteps &steps, obs::DeckHotkeys &hotkeys,
-		       QObject *parent = nullptr);
+	DeckController(model::DeckModel &model, state::DeckKeys &keys, state::DeckToggles &toggles, obs::DeckSteps &steps,
+		       obs::DeckHotkeys &hotkeys, QObject *parent = nullptr);
 	~DeckController() override;
 
 	// Loads the decks, hands them to the engine and registers their hotkeys.
@@ -47,6 +51,11 @@ public:
 	QStringList actions() const override;
 	CommandResult handle(const Command &command) override;
 
+	// What a key event tells the pages and the bot (contract 1.4: "on" only for a toggle key).
+	bool isToggle(const QString &button) const;
+	bool isOn(const QString &button) const;
+	bool isRunning(const QString &button) const { return engine_.isRunning(button); }
+
 	// For tests: a hand-driven clock (ms) instead of the real one; the ticker then stays off.
 	void setClock(std::function<qint64()> now);
 	void tick();
@@ -54,6 +63,7 @@ public:
 signals:
 	void decksChanged();
 	void keyChanged(const QString &button, bool running);
+	void toggleChanged(const QString &button, bool on);
 	void say(const QString &text);
 	void notice(const QString &text);
 
@@ -66,6 +76,7 @@ private:
 
 	model::DeckModel &model_;
 	state::DeckKeys &keys_;
+	state::DeckToggles &toggles_;
 	obs::DeckSteps &steps_;
 	obs::DeckHotkeys &hotkeys_;
 	decks::Engine engine_;

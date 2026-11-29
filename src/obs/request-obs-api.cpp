@@ -98,8 +98,12 @@ model::ObsSnapshot RequestObsApi::snapshot()
 		s.decks.append(model::DeckSummary{d.value("id").toString(), d.value("name").toString(),
 						  int(d.value("buttons").toArray().size())});
 	}
-	for (const auto &v : call("get_deck_state").value("running").toArray()) {
+	const auto deckState = call("get_deck_state");
+	for (const auto &v : deckState.value("running").toArray()) {
 		s.running.append(v.toObject().value("button").toString());
+	}
+	for (const auto &v : deckState.value("on").toArray()) {
+		s.on.append(v.toObject().value("button").toString());
 	}
 	return s;
 }

@@ -6,7 +6,9 @@
 // Stored under the key "decks" (the real store keeps it in decks.json in the plugin's config folder):
 //   {"version": 1, "sound_monitoring": true, "decks": [{"id", "name", "columns", "rows", "color",
 //    "buttons": [{"id", "text", "color", "text_color", "image", "x", "y", "w", "h", "queueable", "overlappable",
-//                 "steps": [...], "release": [...], "triggers": [...], "hotkey": [...]}]}]}
+//                 "toggle", "hold", "steps": [...], "release": [...], "triggers": [...], "hotkey": [...]}]}]}
+// "toggle": each press switches the key on or off (on runs "steps", off runs "release"); "hold": the deck pages fire
+// the key only after it is held down for a second (risky keys). Both false when left out.
 // Step and trigger formats: docs/decks.md.
 
 #include <QHash>
@@ -33,6 +35,7 @@ public:
 	QJsonArray decks() const { return decks_; }
 	bool soundMonitoring() const { return soundMonitoring_; }
 	bool hasButton(const QString &id) const;
+	bool isToggle(const QString &id) const; // a key that switches on and off with each press
 	// Every trigger of every button, with "button" and "deck" added, for whoever watches for them (the bot).
 	QJsonArray triggers() const;
 

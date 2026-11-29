@@ -194,6 +194,8 @@ set(FIJI_CORE_SOURCES
   src/obs/update-port.hpp
   src/state/deck-keys.cpp
   src/state/deck-keys.hpp
+  src/state/deck-toggles.cpp
+  src/state/deck-toggles.hpp
   src/state/output-states.cpp
   src/state/output-states.hpp
   src/state/link-state.cpp

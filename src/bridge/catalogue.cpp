@@ -12,7 +12,7 @@ namespace {
 // contract first, then paste its block here.
 const char *const kCatalogueJson = R"json(
 {
-  "version": "1.3",
+  "version": "1.4",
   "types": ["COMMAND", "EVENT", "ACK", "HELLO", "SYNC_STATE"],
   "errors": ["BAD_REQUEST", "UNKNOWN_ACTION", "NOT_FOUND", "BUSY", "OBS_ERROR", "TIMEOUT", "NOT_LINKED"],
   "output_states": ["IDLE", "STARTING", "ACTIVE", "RECONNECTING", "STOPPING", "FAILED"],
@@ -24,7 +24,7 @@ const char *const kCatalogueJson = R"json(
     "state.sync":     {"type": "COMMAND", "dir": "both", "capability": null,
                        "payload": {"required": [], "optional": []}, "result": []},
     "state.snapshot": {"type": "SYNC_STATE", "dir": "P>B", "capability": null,
-                       "payload": {"required": [], "optional": ["canvases", "outputs", "decks", "running"]}},
+                       "payload": {"required": [], "optional": ["canvases", "outputs", "decks", "running", "on"]}},
     "scene.switch":   {"type": "COMMAND", "dir": "B>P", "capability": "scenes",
                        "payload": {"required": ["scene"], "optional": ["canvas"]}, "result": []},
     "transition.set": {"type": "COMMAND", "dir": "B>P", "capability": "transitions",
@@ -66,7 +66,7 @@ const char *const kCatalogueJson = R"json(
     "deck.changed":   {"type": "EVENT", "dir": "P>B", "capability": "decks",
                        "payload": {"required": [], "optional": []}},
     "deck.key":       {"type": "EVENT", "dir": "P>B", "capability": "decks",
-                       "payload": {"required": ["button", "running"], "optional": []}},
+                       "payload": {"required": ["button", "running"], "optional": ["on"]}},
     "deck.notice":    {"type": "EVENT", "dir": "P>B", "capability": "decks",
                        "payload": {"required": ["text"], "optional": []}},
     "chat.say":       {"type": "EVENT", "dir": "P>B", "capability": "chat",

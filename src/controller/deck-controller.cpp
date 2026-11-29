@@ -3,6 +3,7 @@
 #include "../model/deck-model.hpp"
 #include "../obs/deck-port.hpp"
 #include "../state/deck-keys.hpp"
+#include "../state/deck-toggles.hpp"
 
 #include <QJsonArray>
 
@@ -29,11 +30,12 @@ CommandResult ok(const QJsonObject &result = {})
 
 } // namespace
 
-DeckController::DeckController(model::DeckModel &model, state::DeckKeys &keys, obs::DeckSteps &steps,
-			       obs::DeckHotkeys &hotkeys, QObject *parent)
+DeckController::DeckController(model::DeckModel &model, state::DeckKeys &keys, state::DeckToggles &toggles,
+			       obs::DeckSteps &steps, obs::DeckHotkeys &hotkeys, QObject *parent)
 	: QObject(parent),
 	  model_(model),
 	  keys_(keys),
+	  toggles_(toggles),
 	  steps_(steps),
 	  hotkeys_(hotkeys),
 	  engine_(this)
@@ -46,6 +48,17 @@ DeckController::DeckController(model::DeckModel &model, state::DeckKeys &keys, o
 			ticker_.stop();
 		}
 	});
+	connect(&toggles_, &state::DeckToggles::toggled, this, &DeckController::toggleChanged);
+}
+
+bool DeckController::isToggle(const QString &button) const
+{
+	return model_.isToggle(button);
+}
+
+bool DeckController::isOn(const QString &button) const
+{
+	return toggles_.isOn(button);
 }
 
 DeckController::~DeckController() = default;
@@ -64,6 +77,7 @@ void DeckController::shutdown()
 	engine_.stopAll();
 	steps_.stopSounds(QString());
 	keys_.clear();
+	toggles_.clear();
 	hotkeys_.unregisterAll();
 }
 
@@ -94,6 +108,11 @@ void DeckController::changed()
 {
 	engine_.setDecks(model_.decks());
 	hotkeys_.registerAll(model_.decks());
+	for (const auto &button : toggles_.on()) { // deleted, or no longer a toggle
+		if (!model_.isToggle(button)) {
+			toggles_.forget(button);
+		}
+	}
 	emit decksChanged();
 }
 
@@ -126,7 +145,8 @@ CommandResult DeckController::handle(const Command &command)
 			}
 		}
 		return ok({{QStringLiteral("running"), QJsonArray::fromStringList(engine_.running())},
-			   {QStringLiteral("keys"), keys}});
+			   {QStringLiteral("keys"), keys},
+			   {QStringLiteral("on"), QJsonArray::fromStringList(toggles_.on())}});
 	}
 	if (a == QStringLiteral("deck.save") || a == QStringLiteral("deck.delete")) {
 		const auto bindings = hotkeys_.bindings(); // what was bound in OBS, kept before the hotkeys go
@@ -156,9 +176,20 @@ CommandResult DeckController::handle(const Command &command)
 		if (command.source == CommandSource::Hotkey) {
 			keys_.input(button, state::KeyInput::Pressed);
 		}
+		if (model_.isToggle(button) && toggles_.isOn(button)) { // switching it off: the release list runs
+			toggles_.set(button, false);
+			if (engine_.release(button, now())) {
+				tick();
+				wake();
+			}
+			return ok();
+		}
 		if (!engine_.press(button, trigger, now())) {
 			return model_.hasButton(button) ? failed("BUSY", QStringLiteral("That key is already running"))
 							: failed("NOT_FOUND", QStringLiteral("no such button"));
+		}
+		if (model_.isToggle(button)) {
+			toggles_.set(button, true);
 		}
 		tick(); // steps at time zero run right away
 		wake();
@@ -167,6 +198,9 @@ CommandResult DeckController::handle(const Command &command)
 	if (a == QStringLiteral("deck.release")) {
 		if (command.source == CommandSource::Hotkey) {
 			keys_.input(button, state::KeyInput::Released);
+		}
+		if (model_.isToggle(button)) {
+			return ok(); // a toggle switches on the next press, not when the key is let go
 		}
 		if (engine_.release(button, now())) {
 			tick();

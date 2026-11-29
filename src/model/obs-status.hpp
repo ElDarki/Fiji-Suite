@@ -44,6 +44,7 @@ struct ObsSnapshot {
 	QList<OutputStatus> outputs;
 	QList<DeckSummary> decks;
 	QStringList running; // deck buttons running now
+	QStringList on;      // toggle deck buttons switched on now
 
 	// Carried inside a controller::CommandResult (model words, not the wire format).
 	QJsonObject toJson() const;
