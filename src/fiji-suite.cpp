@@ -23,7 +23,8 @@
 #include "view/projector.hpp"
 #include "app/projectors.hpp"
 #include "controller/multiview-controller.hpp"
-#include "docks/scenes-dock.hpp"
+#include "view/scenes-dock.hpp"
+#include "obs/followed-scenes.hpp"
 #include "view/sources-dock.hpp"
 #include "bridge/bot-link.hpp"
 #include "controller/command-dispatcher.hpp"
@@ -1403,7 +1404,18 @@ bool obs_module_load(void)
 					       [](const char *key) { return QString::fromUtf8(obs_module_text(key)); },
 					       main_window);
 	obs_frontend_add_dock_by_id("FijiSuiteStats", obs_module_text("FijiSuiteStats"), stats_dock);
-	scenes_dock = new ScenesDock(main_window);
+	auto followed_scenes = new fiji::obs::FollowedScenes;
+	followed_scenes->setCurrentFollower([](obs_source_t *scene) {
+		if (sources_scene_items) {
+			sources_scene_items->followScene(scene);
+		}
+	});
+	scenes_dock = new ScenesDock(followed_scenes, main_window);
+	QObject::connect(scenes_dock, &ScenesDock::canvasFollowed, [](const QString &uuid, CanvasDock *dock) {
+		OBSCanvasAutoRelease canvas = obs_get_canvas_by_uuid(uuid.toUtf8().constData());
+		fiji_transitions_use_canvas(canvas, dock);
+	});
+	QObject::connect(scenes_dock, &ScenesDock::currentChanged, [] { fiji_transitions_current_changed(); });
 	obs_frontend_add_dock_by_id("FijiSuiteScenes", obs_module_text("FijiSuiteScenes"), scenes_dock);
 	sources_scene_items = new fiji::obs::ObsSceneItems({}, nullptr, nullptr);
 	sources_dock = new SourcesDock(sources_scene_items, main_window);
