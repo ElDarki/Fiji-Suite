@@ -3,7 +3,7 @@
 #include "../view/event-filter.hpp"
 #include "../obs/transition-port.hpp"
 #include <memory>
-#include "../utils/widgets/projector.hpp"
+#include "../view/projector.hpp"
 #include "../app/obs-display-widget.hpp"
 #include "../obs/canvas-editor.hpp"
 #include "../utils/widgets/source-tree.hpp"
@@ -23,7 +23,7 @@
 #include <QWheelEvent>
 #include <util/config-file.h>
 
-class OBSProjector;
+using OBSProjector = fiji::view::Projector;
 class QPushButton;
 
 class CanvasDock : public QFrame {
@@ -32,7 +32,6 @@ private:
 	friend class CanvasCloneDock;
 	friend class CanvasDockTransitions;
 	std::unique_ptr<fiji::obs::TransitionSet> transitionSet;
-	friend class OBSProjector;
 	friend class ScenesDock;
 	friend class SourcesDock;
 	friend class TransitionsDock;
@@ -135,7 +134,6 @@ private:
 
 	void DeleteProjector(OBSProjector *projector);
 	OBSProjector *OpenProjector(int monitor);
-	static void AddProjectorMenuMonitors(QMenu *parent, QObject *target, const char *slot);
 
 	static void SceneItemAdded(void *data, calldata_t *params);
 	static void SceneReordered(void *data, calldata_t *params);

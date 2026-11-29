@@ -1,12 +1,15 @@
 #pragma once
-#include "../utils/widgets/projector.hpp"
+#include "../view/projector.hpp"
 #include "../app/obs-display-widget.hpp"
 #include "../view/widgets/switching-splitter.hpp"
 #include <obs.h>
+#include <obs.hpp>
 #include <QComboBox>
 #include <QFrame>
 #include <QSplitter>
 #include <util/threading.h>
+
+using OBSProjector = fiji::view::Projector;
 
 class CanvasCloneDock : public QFrame {
 	Q_OBJECT
@@ -38,7 +41,6 @@ private:
 	void RemoveSource(QString source_name);
 	void DeleteProjector(OBSProjector *projector);
 	OBSProjector *OpenProjector(int monitor);
-	static void AddProjectorMenuMonitors(QMenu *parent, QObject *target, const char *slot);
 	static void DrawPreview(void *data, uint32_t cx, uint32_t cy);
 	static void Tick(void *param, float seconds);
 	static bool AddSourceToCombos(void *param, obs_source_t *source);

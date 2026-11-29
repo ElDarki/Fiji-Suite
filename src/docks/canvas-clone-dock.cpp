@@ -1,3 +1,4 @@
+#include "../app/projectors.hpp"
 #include "canvas-clone-dock.hpp"
 #include "../model/display-fit.hpp"
 #include "../view/icons.hpp"
@@ -138,7 +139,7 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 	QObject::connect(preview, &QWidget::customContextMenuRequested, [this] {
 		QMenu menu(this);
 		auto projectorMenu = menu.addMenu(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Open.Preview")));
-		AddProjectorMenuMonitors(projectorMenu, this, SLOT(OpenPreviewProjector()));
+		fiji::view::Projector::AddMonitorMenu(projectorMenu, this, SLOT(OpenPreviewProjector()));
 		projectorMenu->addSeparator();
 		projectorMenu->addAction(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Window")),
 					 [this] { OpenProjector(-1); });
@@ -290,7 +291,7 @@ CanvasCloneDock::CanvasCloneDock(obs_data_t *settings_, QWidget *parent)
 
 		auto monitor = obs_data_get_int(p, "monitor");
 		OBSProjector *projector =
-			new OBSProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
+			fiji::app::openProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
 
 		auto g = obs_data_get_string(p, "geometry");
 		if (g[0] != '\0' && monitor < 0) {
@@ -1226,53 +1227,13 @@ OBSProjector *CanvasCloneDock::OpenProjector(int monitor)
 		}
 	}
 
-	OBSProjector *projector = new OBSProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
+	OBSProjector *projector = fiji::app::openProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
 
 	projectors.emplace_back(projector);
 
 	return projector;
 }
 
-void CanvasCloneDock::AddProjectorMenuMonitors(QMenu *parent, QObject *target, const char *slot)
-{
-
-	QList<QScreen *> screens = QGuiApplication::screens();
-	for (int i = 0; i < screens.size(); i++) {
-		QScreen *screen = screens[i];
-		QRect screenGeometry = screen->geometry();
-		qreal ratio = screen->devicePixelRatio();
-		QString name = "";
-#if defined(_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 4, 0)
-		QTextStream fullname(&name);
-		fullname << GetMonitorName(screen->name());
-		fullname << " (";
-		fullname << (i + 1);
-		fullname << ")";
-#elif defined(__APPLE__) || defined(_WIN32)
-		name = screen->name();
-#else
-		name = screen->model().simplified();
-
-		if (name.length() > 1 && name.endsWith("-")) {
-			name.chop(1);
-		}
-#endif
-		name = name.simplified();
-
-		if (name.length() == 0) {
-			name = QString("%1 %2")
-				       .arg(QString::fromUtf8(obs_frontend_get_locale_string("Display")))
-				       .arg(QString::number(i + 1));
-		}
-		QString str = QString("%1: %2x%3 @ %4,%5")
-				      .arg(name, QString::number(screenGeometry.width() * ratio),
-					   QString::number(screenGeometry.height() * ratio), QString::number(screenGeometry.x()),
-					   QString::number(screenGeometry.y()));
-
-		QAction *a = parent->addAction(str, target, slot);
-		a->setProperty("monitor", i);
-	}
-}
 
 void CanvasCloneDock::OpenPreviewProjector()
 {

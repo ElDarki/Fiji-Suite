@@ -7,9 +7,9 @@
 namespace fiji::view {
 
 namespace {
-CanvasPictureFactory &factory()
+PictureFactory &factory()
 {
-	static CanvasPictureFactory instance;
+	static PictureFactory instance;
 	return instance;
 }
 QPointer<QMainWindow> &window()
@@ -19,19 +19,29 @@ QPointer<QMainWindow> &window()
 }
 } // namespace
 
-void setCanvasPictureFactory(CanvasPictureFactory f)
+void setPictureFactory(PictureFactory f)
 {
 	factory() = std::move(f);
 }
 
-QWidget *canvasPicture(const QString &canvasId, QWidget *parent)
+static QWidget *picture(PictureKind kind, const QString &id, QWidget *parent, bool black)
 {
 	if (factory()) {
-		if (auto widget = factory()(canvasId, parent)) {
+		if (auto widget = factory()(kind, id, black, parent)) {
 			return widget;
 		}
 	}
 	return new QWidget(parent);
+}
+
+QWidget *canvasPicture(const QString &canvasId, QWidget *parent, bool black)
+{
+	return picture(PictureKind::Canvas, canvasId, parent, black);
+}
+
+QWidget *sourcePicture(const QString &sourceUuid, QWidget *parent, bool black)
+{
+	return picture(PictureKind::Source, sourceUuid, parent, black);
 }
 
 void setMainWindow(QMainWindow *w)

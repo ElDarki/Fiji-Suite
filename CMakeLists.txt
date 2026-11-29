@@ -239,8 +239,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/frontend-settings.cpp
   src/obs/frontend-settings.hpp
   src/obs/canvas-editor.cpp
-  src/app/canvas-picture.cpp
-  src/app/canvas-picture.hpp
+  src/app/obs-picture.cpp
+  src/app/projectors.cpp
+  src/app/projectors.hpp
+  src/app/obs-picture.hpp
   src/view/picture.cpp
   src/view/picture.hpp
   src/controller/multiview-controller.hpp
@@ -321,7 +323,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/utils/widgets/source-tree.cpp
   src/view/widgets/stream-key-input.cpp
   src/view/widgets/switching-splitter.cpp
-  src/utils/widgets/projector.cpp
+  src/view/projector.cpp
   src/view/widgets/visibility-checkbox.cpp
   src/view/color.hpp
   src/view/event-filter.hpp
@@ -338,7 +340,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/utils/widgets/source-tree.hpp
   src/view/widgets/stream-key-input.hpp
   src/view/widgets/switching-splitter.hpp
-  src/utils/widgets/projector.hpp
+  src/view/projector.hpp
   src/view/widgets/visibility-checkbox.hpp)
 
 if(BUILD_OUT_OF_TREE)

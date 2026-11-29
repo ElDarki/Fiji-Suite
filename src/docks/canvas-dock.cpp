@@ -1,3 +1,4 @@
+#include "../app/projectors.hpp"
 #include "../view/name-dialog.hpp"
 #include "../model/display-fit.hpp"
 #include "../view/icons.hpp"
@@ -1206,7 +1207,7 @@ void CanvasDock::LoadProjectors(obs_data_array_t *pa)
 		auto source_uuid = obs_data_get_string(p, "source_uuid");
 		obs_source_t *source = source_uuid[0] == '\0' ? nullptr : obs_get_source_by_uuid(source_uuid);
 
-		OBSProjector *projector = new OBSProjector(source ? nullptr : canvas, source, monitor,
+		OBSProjector *projector = fiji::app::openProjector(source ? nullptr : canvas, source, monitor,
 							   [this](OBSProjector *p) { DeleteProjector(p); });
 		obs_source_release(source);
 
@@ -1319,8 +1320,8 @@ void CanvasDock::SaveSettings(bool closing, QString mode)
 		auto pa = obs_data_array_create();
 		for (auto projector : projectors) {
 			auto p = obs_data_create();
-			obs_data_set_string(p, "source_name", projector->GetSourceName());
-			obs_data_set_string(p, "source_uuid", projector->GetSourceUuid());
+			obs_data_set_string(p, "source_name", projector->GetSourceName().toUtf8().constData());
+			obs_data_set_string(p, "source_uuid", projector->GetSourceUuid().toUtf8().constData());
 			obs_data_set_int(p, "monitor", projector->GetMonitor());
 			obs_data_set_string(p, "geometry", projector->saveGeometry().toBase64().constData());
 			if (projector->IsAlwaysOnTopOverridden()) {
@@ -2864,7 +2865,7 @@ void CanvasDock::AddSceneItemMenuItems(QMenu *popup, OBSSceneItem sceneItem)
 	popup->addSeparator();
 
 	auto projectorMenu = popup->addMenu(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Open.Source")));
-	AddProjectorMenuMonitors(projectorMenu, parent, SLOT(OpenSourceProjector()));
+	fiji::view::Projector::AddMonitorMenu(projectorMenu, parent, SLOT(OpenSourceProjector()));
 	projectorMenu->addSeparator();
 	a = projectorMenu->addAction(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Window")));
 	connect(a, &QAction::triggered, parent, [parent] { QMetaObject::invokeMethod(parent, "OpenSourceProjector"); });
@@ -3107,46 +3108,6 @@ QMenu *CanvasDock::CreateVisibilityTransitionMenu(bool visible, obs_sceneitem_t 
 	return menu;
 }
 
-void CanvasDock::AddProjectorMenuMonitors(QMenu *parent, QObject *target, const char *slot)
-{
-
-	QList<QScreen *> screens = QGuiApplication::screens();
-	for (int i = 0; i < screens.size(); i++) {
-		QScreen *screen = screens[i];
-		QRect screenGeometry = screen->geometry();
-		qreal ratio = screen->devicePixelRatio();
-		QString name = "";
-#if defined(_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 4, 0)
-		QTextStream fullname(&name);
-		fullname << GetMonitorName(screen->name());
-		fullname << " (";
-		fullname << (i + 1);
-		fullname << ")";
-#elif defined(__APPLE__) || defined(_WIN32)
-		name = screen->name();
-#else
-		name = screen->model().simplified();
-
-		if (name.length() > 1 && name.endsWith("-")) {
-			name.chop(1);
-		}
-#endif
-		name = name.simplified();
-
-		if (name.length() == 0) {
-			name = QString("%1 %2")
-				       .arg(QString::fromUtf8(obs_frontend_get_locale_string("Display")))
-				       .arg(QString::number(i + 1));
-		}
-		QString str = QString("%1: %2x%3 @ %4,%5")
-				      .arg(name, QString::number(screenGeometry.width() * ratio),
-					   QString::number(screenGeometry.height() * ratio), QString::number(screenGeometry.x()),
-					   QString::number(screenGeometry.y()));
-
-		QAction *a = parent->addAction(str, target, slot);
-		a->setProperty("monitor", i);
-	}
-}
 
 void CanvasDock::LoadScenes()
 {
@@ -3571,7 +3532,7 @@ void CanvasDock::ShowPreviewMenu()
 			previewDisabledWidget->setVisible(preview_disabled);
 		});
 	auto projectorMenu = popup.addMenu(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Open.Preview")));
-	AddProjectorMenuMonitors(projectorMenu, this, SLOT(OpenPreviewProjector()));
+	fiji::view::Projector::AddMonitorMenu(projectorMenu, this, SLOT(OpenPreviewProjector()));
 	projectorMenu->addSeparator();
 	a = projectorMenu->addAction(QString::fromUtf8(obs_frontend_get_locale_string("Projector.Window")),
 				     [this] { OpenProjector(-1); });
@@ -4102,7 +4063,7 @@ void CanvasDock::OpenSourceProjector()
 		}
 
 		OBSProjector *projector =
-			new OBSProjector(nullptr, open_source, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
+			fiji::app::openProjector(nullptr, open_source, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
 
 		projectors.emplace_back(projector);
 	} else {
@@ -4143,7 +4104,7 @@ OBSProjector *CanvasDock::OpenProjector(int monitor)
 		}
 	}
 
-	OBSProjector *projector = new OBSProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
+	OBSProjector *projector = fiji::app::openProjector(canvas, nullptr, monitor, [this](OBSProjector *p) { DeleteProjector(p); });
 
 	projectors.emplace_back(projector);
 

@@ -11,7 +11,8 @@
 #include "docks/canvas-dock.hpp"
 #include "view/multiview-dock.hpp"
 #include "view/picture.hpp"
-#include "app/canvas-picture.hpp"
+#include "app/obs-picture.hpp"
+#include "view/projector.hpp"
 #include "controller/multiview-controller.hpp"
 #include "docks/scenes-dock.hpp"
 #include "docks/sources-dock.hpp"
@@ -1422,8 +1423,12 @@ bool obs_module_load(void)
 				    transitions_dock);
 	start_core(); // the decks register their hotkeys now, so OBS's settings show them
 	fiji::view::setMainWindow(main_window);
-	fiji::view::setCanvasPictureFactory(
-		[](const QString &canvasId, QWidget *parent) -> QWidget * { return new fiji::app::CanvasPicture(canvasId, parent); });
+	fiji::view::setPictureFactory([](fiji::view::PictureKind kind, const QString &id, bool black, QWidget *parent) -> QWidget * {
+		return new fiji::app::ObsPicture(kind == fiji::view::PictureKind::Source, id, black, parent);
+	});
+	fiji::view::Projector::SetOptions(
+		{[] { return config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "ProjectorAlwaysOnTop"); },
+		 [] { return config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "HideProjectorCursor"); }});
 	static fiji::controller::MultiviewController multiview_controller;
 	multiview_controller.canvases = [] {
 		QList<fiji::controller::MultiviewCanvas> list;

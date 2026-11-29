@@ -5,43 +5,49 @@
 #include <QScreen>
 #include <QWindow>
 #include "projector.hpp"
-#include "../../model/display-fit.hpp"
-#include <obs-module.h>
-#include <obs-frontend-api.h>
-#include <util/config-file.h>
-#include <util/platform.h>
+#include "picture.hpp"
+#include "text.hpp"
+#include "../model/display-fit.hpp"
+#include <QCloseEvent>
+#include <QIcon>
+#include <QTextStream>
+#include <QVBoxLayout>
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
-static inline void startRegion(int vX, int vY, int vCX, int vCY, float oL, float oR, float oT, float oB)
+#if defined(_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 4, 0)
+QString GetMonitorName(const QString &id);
+#endif
+
+namespace fiji::view {
+
+namespace {
+ProjectorOptions &options()
 {
-	gs_projection_push();
-	gs_viewport_push();
-	gs_set_viewport(vX, vY, vCX, vCY);
-	gs_ortho(oL, oR, oT, oB, -100.0f, 100.0f);
+	static ProjectorOptions instance;
+	return instance;
+}
+} // namespace
+
+void Projector::SetOptions(ProjectorOptions o)
+{
+	options() = std::move(o);
 }
 
-static inline void endRegion()
-{
-	gs_viewport_pop();
-	gs_projection_pop();
-}
-
-OBSProjector::OBSProjector(obs_canvas_t *canvas_, obs_source_t *source_, int monitor,
-			   std::function<void(OBSProjector *projector)> deleteProjector_)
-	: fiji::app::ObsDisplayWidget(nullptr, Qt::Window),
-	  canvas(canvas_),
-	  source(source_),
+Projector::Projector(ProjectorTarget target_, int monitor, std::function<void(Projector *projector)> deleteProjector_)
+	: QWidget(nullptr, Qt::Window),
+	  target(std::move(target_)),
 	  deleteProjector(deleteProjector_)
 {
-	if (source) {
-		sigs.emplace_back(obs_source_get_signal_handler(source), "rename", OBSSourceRenamed, this);
-		sigs.emplace_back(obs_source_get_signal_handler(source), "remove", OBSSourceDestroyed, this);
-		sigs.emplace_back(obs_source_get_signal_handler(source), "destroy", OBSSourceDestroyed, this);
-	}
+	picture = target.kind == ProjectorTarget::Kind::Canvas ? canvasPicture(target.id, this, true)
+							      : sourcePicture(target.id, this, true);
+	auto layout = new QVBoxLayout(this);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->addWidget(picture);
+	winId(); // a native window now, so the property below has a window to go on
 
-	isAlwaysOnTop = config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "ProjectorAlwaysOnTop");
+	isAlwaysOnTop = options().alwaysOnTop && options().alwaysOnTop();
 
 	if (isAlwaysOnTop)
 		setWindowFlags(Qt::WindowStaysOnTopHint);
@@ -66,11 +72,7 @@ OBSProjector::OBSProjector(obs_canvas_t *canvas_, obs_source_t *source_, int mon
 	else
 		SetMonitor(monitor);
 
-	if (canvas) {
-		UpdateProjectorTitle();
-	} else if (source) {
-		UpdateProjectorTitle(QString::fromUtf8(obs_source_get_name(source)));
-	}
+	UpdateProjectorTitle(target.name);
 
 	QAction *action = new QAction(this);
 	action->setShortcut(Qt::Key_Escape);
@@ -84,17 +86,9 @@ OBSProjector::OBSProjector(obs_canvas_t *canvas_, obs_source_t *source_, int mon
 
 	//installEventFilter(CreateShortcutFilter());
 
-	auto addDrawCallback = [this]() {
-		obs_display_add_draw_callback(GetDisplay(), OBSRender, this);
-		obs_display_set_background_color(GetDisplay(), 0x000000);
-	};
-
-	connect(this, &fiji::app::ObsDisplayWidget::DisplayCreated, addDrawCallback);
-	//connect(App(), &QGuiApplication::screenRemoved, this,	&OBSProjector::ScreenRemoved);
+	//connect(App(), &QGuiApplication::screenRemoved, this,	&Projector::ScreenRemoved);
 
 	//App()->IncrementSleepInhibition();
-
-	ready = true;
 
 	show();
 
@@ -102,16 +96,15 @@ OBSProjector::OBSProjector(obs_canvas_t *canvas_, obs_source_t *source_, int mon
 	activateWindow();
 }
 
-OBSProjector::~OBSProjector()
+Projector::~Projector()
 {
-	obs_display_remove_draw_callback(GetDisplay(), OBSRender, this);
 
 	//App()->DecrementSleepInhibition();
 
 	screen = nullptr;
 }
 
-void OBSProjector::SetMonitor(int monitor)
+void Projector::SetMonitor(int monitor)
 {
 	savedMonitor = monitor;
 	auto screens = QGuiApplication::screens();
@@ -125,12 +118,12 @@ void OBSProjector::SetMonitor(int monitor)
 	SetHideCursor();
 }
 
-void OBSProjector::SetHideCursor()
+void Projector::SetHideCursor()
 {
 	if (savedMonitor == -1)
 		return;
 
-	bool hideCursor = config_get_bool(obs_frontend_get_user_config(), "BasicWindow", "HideProjectorCursor");
+	bool hideCursor = options().hideCursor && options().hideCursor();
 
 	if (hideCursor)
 		setCursor(Qt::BlankCursor);
@@ -138,129 +131,85 @@ void OBSProjector::SetHideCursor()
 		setCursor(Qt::ArrowCursor);
 }
 
-void OBSProjector::OBSRender(void *data, uint32_t cx, uint32_t cy)
+void Projector::mousePressEvent(QMouseEvent *event)
 {
-	OBSProjector *window = reinterpret_cast<OBSProjector *>(data);
-
-	if (!window->ready)
-		return;
-
-	obs_canvas_t *canvas = window->canvas;
-	obs_source_t *source = window->source;
-
-	uint32_t targetCX = 1;
-	uint32_t targetCY = 1;
-	int x, y;
-	int newCX, newCY;
-	float scale;
-	struct obs_video_info ovi = {};
-	if (canvas && obs_canvas_get_video_info(canvas, &ovi)) {
-		targetCX = ovi.base_width;
-		targetCY = ovi.base_height;
-	} else if (source) {
-		targetCX = obs_source_get_width(source);
-		targetCY = obs_source_get_height(source);
-	}
-
-	fiji::model::scaleAndCenter(targetCX, targetCY, cx, cy, x, y, scale);
-
-	newCX = int(scale * float(targetCX));
-	newCY = int(scale * float(targetCY));
-
-	startRegion(x, y, newCX, newCY, 0.0f, float(targetCX), 0.0f, float(targetCY));
-
-	if (canvas) {
-		obs_canvas_render(canvas);
-	} else if (source) {
-		obs_source_video_render(source);
-	}
-
-	endRegion();
-}
-
-void OBSProjector::mousePressEvent(QMouseEvent *event)
-{
-	fiji::app::ObsDisplayWidget::mousePressEvent(event);
+	QWidget::mousePressEvent(event);
 
 	if (event->button() == Qt::RightButton) {
 		QMenu popup(this);
 
-		QMenu *projectorMenu = new QMenu(QString::fromUtf8(obs_frontend_get_locale_string("Fullscreen")));
-		CanvasDock::AddProjectorMenuMonitors(projectorMenu, this, SLOT(OpenFullScreenProjector()));
+		QMenu *projectorMenu = new QMenu(obsText("Fullscreen"));
+		AddMonitorMenu(projectorMenu, this, SLOT(OpenFullScreenProjector()));
 		popup.addMenu(projectorMenu);
 
 		if (GetMonitor() > -1) {
-			popup.addAction(QString::fromUtf8(obs_frontend_get_locale_string("Windowed")), this,
+			popup.addAction(obsText("Windowed"), this,
 					SLOT(OpenWindowedProjector()));
 
 		} else if (!this->isMaximized()) {
-			popup.addAction(QString::fromUtf8(obs_frontend_get_locale_string("ResizeProjectorWindowToContent")), this,
+			popup.addAction(obsText("ResizeProjectorWindowToContent"), this,
 					SLOT(ResizeToContent()));
 		}
 
 		QAction *alwaysOnTopButton =
-			new QAction(QString::fromUtf8(obs_frontend_get_locale_string("Basic.MainMenu.View.AlwaysOnTop")), this);
+			new QAction(obsText("Basic.MainMenu.View.AlwaysOnTop"), this);
 		alwaysOnTopButton->setCheckable(true);
 		alwaysOnTopButton->setChecked(isAlwaysOnTop);
 
-		connect(alwaysOnTopButton, &QAction::toggled, this, &OBSProjector::AlwaysOnTopToggled);
+		connect(alwaysOnTopButton, &QAction::toggled, this, &Projector::AlwaysOnTopToggled);
 
 		popup.addAction(alwaysOnTopButton);
 
-		popup.addAction(QString::fromUtf8(obs_frontend_get_locale_string("Close")), this, SLOT(EscapeTriggered()));
+		popup.addAction(obsText("Close"), this, SLOT(EscapeTriggered()));
 		popup.exec(QCursor::pos());
 	}
 }
 
-void OBSProjector::EscapeTriggered()
+void Projector::EscapeTriggered()
 {
 	if (deleteProjector)
 		deleteProjector(this);
 }
 
-void OBSProjector::UpdateProjectorTitle(QString name)
+void Projector::UpdateProjectorTitle(QString name)
 {
 
-	QString title = QString::fromUtf8(obs_frontend_get_locale_string("Projector.Title")) + " - ";
-	if (canvas) {
-		title += QString::fromUtf8(obs_canvas_get_name(canvas));
-	} else if (source) {
-		if (obs_source_is_scene(source)) {
-			title += QString::fromUtf8(obs_frontend_get_locale_string("Projector.Title.Scene")).arg(name);
-		} else {
-			title += QString::fromUtf8(obs_frontend_get_locale_string("Projector.Title.Source")).arg(name);
-		}
+	QString title = obsText("Projector.Title") + " - ";
+	if (target.kind == ProjectorTarget::Kind::Canvas) {
+		title += target.name;
+	} else if (target.kind == ProjectorTarget::Kind::Scene) {
+		title += obsText("Projector.Title.Scene").arg(name.isEmpty() ? target.name : name);
+	} else {
+		title += obsText("Projector.Title.Source").arg(name.isEmpty() ? target.name : name);
 	}
 
 	setWindowTitle(title);
 }
 
-int OBSProjector::GetMonitor()
+int Projector::GetMonitor()
 {
 	return savedMonitor;
 }
 
-const char *OBSProjector::GetSourceName() {
-	if (!source)
-		return "";
-	return obs_source_get_name(source);
+QString Projector::GetSourceName() const
+{
+	return target.kind == ProjectorTarget::Kind::Canvas ? QString() : target.name;
 }
 
-const char *OBSProjector::GetSourceUuid() {
-	if (!source)
-		return "";
-	return obs_source_get_uuid(source);
+QString Projector::GetSourceUuid() const
+{
+	return target.kind == ProjectorTarget::Kind::Canvas ? QString() : target.id;
 }
 
-void OBSProjector::RenameProjector(QString oldName, QString newName)
+void Projector::RenameProjector(QString oldName, QString newName)
 {
 	if (oldName == newName)
 		return;
-
+	target.name = newName;
 	UpdateProjectorTitle(newName);
 }
 
-void OBSProjector::OpenFullScreenProjector()
+void Projector::OpenFullScreenProjector()
 {
 	if (!isFullScreen())
 		prevGeometry = geometry();
@@ -271,7 +220,7 @@ void OBSProjector::OpenFullScreenProjector()
 	UpdateProjectorTitle();
 }
 
-void OBSProjector::OpenWindowedProjector()
+void Projector::OpenWindowedProjector()
 {
 	showFullScreen();
 	showNormal();
@@ -288,15 +237,15 @@ void OBSProjector::OpenWindowedProjector()
 	screen = nullptr;
 }
 
-void OBSProjector::ResizeToContent()
+void Projector::ResizeToContent()
 {
 
 	uint32_t targetCX = 1;
 	uint32_t targetCY = 1;
-	struct obs_video_info ovi = {};
-	if (canvas && obs_canvas_get_video_info(canvas, &ovi)) {
-		targetCX = ovi.base_width;
-		targetCY = ovi.base_height;
+	const QSize content = target.kind == ProjectorTarget::Kind::Canvas && target.canvasSize ? target.canvasSize() : QSize();
+	if (!content.isEmpty()) {
+		targetCX = uint32_t(content.width());
+		targetCY = uint32_t(content.height());
 	}
 	int x, y, newX, newY;
 	float scale;
@@ -309,28 +258,28 @@ void OBSProjector::ResizeToContent()
 	resize(newX, newY);
 }
 
-void OBSProjector::AlwaysOnTopToggled(bool onTop)
+void Projector::AlwaysOnTopToggled(bool onTop)
 {
 	SetIsAlwaysOnTop(onTop, true);
 }
 
-void OBSProjector::closeEvent(QCloseEvent *event)
+void Projector::closeEvent(QCloseEvent *event)
 {
 	EscapeTriggered();
 	event->accept();
 }
 
-bool OBSProjector::IsAlwaysOnTop() const
+bool Projector::IsAlwaysOnTop() const
 {
 	return isAlwaysOnTop;
 }
 
-bool OBSProjector::IsAlwaysOnTopOverridden() const
+bool Projector::IsAlwaysOnTopOverridden() const
 {
 	return isAlwaysOnTopOverridden;
 }
 
-void OBSProjector::SetIsAlwaysOnTop(bool onTop, bool isOverridden)
+void Projector::SetIsAlwaysOnTop(bool onTop, bool isOverridden)
 {
 	isAlwaysOnTop = onTop;
 	isAlwaysOnTopOverridden = isOverridden;
@@ -338,7 +287,7 @@ void OBSProjector::SetIsAlwaysOnTop(bool onTop, bool isOverridden)
 	SetAlwaysOnTop(this, onTop);
 }
 
-void OBSProjector::ScreenRemoved(QScreen *screen_)
+void Projector::ScreenRemoved(QScreen *screen_)
 {
 	if (GetMonitor() < 0 || !screen)
 		return;
@@ -347,20 +296,12 @@ void OBSProjector::ScreenRemoved(QScreen *screen_)
 		EscapeTriggered();
 }
 
-void OBSProjector::OBSSourceRenamed(void *data, calldata_t *params)
+void Projector::SourceGone()
 {
-	OBSProjector *window = static_cast<OBSProjector *>(data);
-	QString oldName = calldata_string(params, "prev_name");
-	QString newName = calldata_string(params, "new_name");
-
-	QMetaObject::invokeMethod(window, "RenameProjector", Q_ARG(QString, oldName), Q_ARG(QString, newName));
+	EscapeTriggered();
 }
 
-void OBSProjector::OBSSourceDestroyed(void *data, calldata_t *)
-{
-	OBSProjector *window = static_cast<OBSProjector *>(data);
-	QMetaObject::invokeMethod(window, "EscapeTriggered");
-}
+} // namespace fiji::view
 
 #ifdef _WIN32
 bool IsAlwaysOnTop(QWidget *window)
@@ -476,3 +417,48 @@ QString GetMonitorName(const QString &id)
 }
 #endif
 #endif
+
+namespace fiji::view {
+
+void Projector::AddMonitorMenu(QMenu *parent, QObject *target, const char *slot)
+{
+
+	QList<QScreen *> screens = QGuiApplication::screens();
+	for (int i = 0; i < screens.size(); i++) {
+		QScreen *screen = screens[i];
+		QRect screenGeometry = screen->geometry();
+		qreal ratio = screen->devicePixelRatio();
+		QString name = "";
+#if defined(_WIN32) && QT_VERSION < QT_VERSION_CHECK(6, 4, 0)
+		QTextStream fullname(&name);
+		fullname << GetMonitorName(screen->name());
+		fullname << " (";
+		fullname << (i + 1);
+		fullname << ")";
+#elif defined(__APPLE__) || defined(_WIN32)
+		name = screen->name();
+#else
+		name = screen->model().simplified();
+
+		if (name.length() > 1 && name.endsWith("-")) {
+			name.chop(1);
+		}
+#endif
+		name = name.simplified();
+
+		if (name.length() == 0) {
+			name = QString("%1 %2")
+				       .arg(obsText("Display"))
+				       .arg(QString::number(i + 1));
+		}
+		QString str = QString("%1: %2x%3 @ %4,%5")
+				      .arg(name, QString::number(screenGeometry.width() * ratio),
+					   QString::number(screenGeometry.height() * ratio), QString::number(screenGeometry.x()),
+					   QString::number(screenGeometry.y()));
+
+		QAction *a = parent->addAction(str, target, slot);
+		a->setProperty("monitor", i);
+	}
+}
+
+} // namespace fiji::view
