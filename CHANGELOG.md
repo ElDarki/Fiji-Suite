@@ -5,6 +5,7 @@ Versions follow [semantic versioning](https://semver.org); the README says what 
 ## Unreleased
 
 - Decks: a hold key's "Hold" hint is in sentence case, like all UI text (it was in capitals).
+- Decks: button labels are 13 px, the size Fiji-chan's style guide gives them (they were 14).
 - Inside: `tools/check-guidelines.py` checks the deck pages against Fiji-chan's style guide (tokens for colours,
   corners, type and fonts; no capitals; no browser `confirm()`), in CI and ctest.
 

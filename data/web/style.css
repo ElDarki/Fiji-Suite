@@ -324,7 +324,7 @@ a { color: var(--accent-ink); font-weight: 700; }
   border-radius: var(--r-pill);
   background: var(--surface);
   color: var(--ink);
-  font: 700 var(--fs-small)/1.2 var(--font-ui);
+  font: 700 var(--fs-label)/1.2 var(--font-ui);
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
