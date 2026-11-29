@@ -2,8 +2,10 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
-## Unreleased
+## 0.12.1
 
+- OBS no longer crashes after you close it. The plugin deleted its Outputs dock a second time after OBS had already
+  deleted it (since 0.10.0 that second delete touched freed memory); docks OBS owns are now only forgotten.
 - Decks: a hold key's "Hold" hint is in sentence case, like all UI text (it was in capitals).
 - Decks: button labels are 13 px, the size Fiji-chan's style guide gives them (they were 14).
 - Inside: `tools/check-guidelines.py` checks the deck pages against Fiji-chan's style guide (tokens for colours,
