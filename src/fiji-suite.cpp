@@ -67,7 +67,7 @@
 #include "view/filters-dock.hpp"
 #include "view/stats-dock.hpp"
 #include "state/link-state.hpp"
-#include "utils/fiji-events.hpp"
+#include "app/fiji-events.hpp"
 #include <obs-websocket-api.h>
 #include "version.h"
 #include <obs-frontend-api.h>

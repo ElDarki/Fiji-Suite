@@ -4,7 +4,7 @@
 #include "../version.h"
 #include "../bridge/bot-link.hpp"
 #include "../app/deck-server.hpp"
-#include "fiji-events.hpp"
+#include "../app/fiji-events.hpp"
 #include <obs-websocket-api.h>
 #include <obs-frontend-api.h>
 #include <obs.hpp>

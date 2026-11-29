@@ -95,6 +95,8 @@ def check_layers(errors: list[str]) -> None:
             other = target_rel.parts[0] if target_rel.parts else ""
             if other == layer:
                 continue
+            if other in GENERATED and layer == "app":
+                continue  # the build's version.h: the composition root reports the plugin's version
             if other in LAYERS:
                 if other not in MAY_INCLUDE[layer]:
                     errors.append(f"{where(m)} ({layer}) includes the {other} layer ({m.group(1)})")

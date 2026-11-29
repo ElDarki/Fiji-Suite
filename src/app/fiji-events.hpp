@@ -1,6 +1,8 @@
 #pragma once
 
-#include <obs.h>
+// libobs types, declared rather than included (the app layer keeps libobs out of its headers)
+struct obs_data;
+typedef struct obs_data obs_data_t;
 
 // The plugin's events and requests, shared by obs-websocket clients, the local deck server and the bot link
 // (src/bridge/, which translates them into the bridge contract). Implemented in obs-websocket.cpp.

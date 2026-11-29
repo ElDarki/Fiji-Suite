@@ -306,7 +306,7 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/live-scenes-dock.hpp)
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/utils/fiji-events.hpp
+  src/app/fiji-events.hpp
   src/view/color.cpp
   src/view/event-filter.cpp
   src/utils/obs-websocket.cpp
