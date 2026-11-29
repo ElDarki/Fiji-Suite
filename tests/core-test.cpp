@@ -43,6 +43,7 @@
 #include "../src/model/multiview.hpp"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSet>
@@ -203,7 +204,7 @@ static void test_envelope()
 	e.action = "scene.switch";
 	e.payload = {{"scene", "BRB"}};
 	const auto back = bridge::Envelope::parse(e.serialise());
-	CHECK(back && back->type == e.type && back->id == "c-1" && back->payload == e.payload && back->version == "1.2");
+	CHECK(back && back->type == e.type && back->id == "c-1" && back->payload == e.payload && back->version == "1.3");
 	bridge::Envelope event;
 	event.action = "deck.changed";
 	CHECK(QJsonDocument::fromJson(event.serialise()).object().value("id").isNull());
@@ -239,7 +240,7 @@ struct Wire {
 };
 
 static QByteArray frame(const QString &type, const QString &action, const QJsonObject &payload, const QString &id = {},
-			const QString &version = "1.2")
+			const QString &version = "1.3")
 {
 	return QJsonDocument(QJsonObject{{"version", version}, {"id", id}, {"type", type}, {"action", action}, {"payload", payload}})
 		.toJson(QJsonDocument::Compact);
@@ -280,7 +281,7 @@ static void test_acl()
 	const auto hello = wire.last("HELLO");
 	CHECK(hello.value("payload").toObject().value("capabilities").toArray().size() == 8);
 	CHECK(hello.value("payload").toObject().value("app_version").toString() == "0.6.0");
-	CHECK(hello.value("version").toString() == "1.2");
+	CHECK(hello.value("version").toString() == "1.3");
 
 	acl.onFrame(frame("COMMAND", "scene.switch", {{"scene", "BRB"}}, "early")); // before the handshake: dropped
 	settle();
@@ -387,6 +388,43 @@ static void test_acl()
 	acl.onOpen();
 	acl.onFrame(frame("HELLO", "link.hello", {{"accepted", QJsonArray{}}, {"reject", "version"}}, "h", "2.0"));
 	settle();
+	CHECK(refused && !acl.linked() && link.state() == state::LinkStateId::STANDALONE);
+	CHECK(link.lastReason() == state::LinkReason::VersionMismatch);
+}
+
+// A bot older than 1.4.0 never sends a HELLO back (contract section 3.4): the plugin gives up instead of
+// waiting in CONNECTING forever.
+static void test_acl_hello_timeout()
+{
+	controller::CommandDispatcher dispatcher;
+	state::LinkStateMachine link;
+	bridge::BridgeAcl acl(dispatcher, link, "0.9.0");
+	bool refused = false;
+	acl.send = [](const QByteArray &) {};
+	acl.refuse = [&refused] { refused = true; };
+	acl.setHelloTimeout(50);
+
+	// the bot answers in time: linked, and the timer does nothing afterwards
+	link.addressSet("wss://bot/x");
+	acl.onOpen();
+	acl.onFrame(frame("HELLO", "link.hello", {{"accepted", QJsonArray{"scenes"}}}, "h", "1.3"));
+	settle();
+	QElapsedTimer waited;
+	waited.start();
+	while (waited.elapsed() < 120) {
+		settle();
+	}
+	CHECK(!refused && link.state() == state::LinkStateId::LINKED);
+
+	// a contract-0 bot: only its own frames, never a HELLO
+	acl.onClosed();
+	settle();
+	acl.onOpen();
+	acl.onFrame(QByteArray(R"({"type":"request","id":"1","request":"get_status"})"));
+	waited.restart();
+	while (waited.elapsed() < 120) {
+		settle();
+	}
 	CHECK(refused && !acl.linked() && link.state() == state::LinkStateId::STANDALONE);
 	CHECK(link.lastReason() == state::LinkReason::VersionMismatch);
 }
@@ -1299,6 +1337,7 @@ int main(int argc, char **argv)
 	test_dispatcher();
 	test_envelope();
 	test_acl();
+	test_acl_hello_timeout();
 	test_handler_rejects_bad_payloads();
 	test_deck_model();
 	test_key_states();

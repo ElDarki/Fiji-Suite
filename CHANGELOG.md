@@ -4,6 +4,8 @@ Versions follow [semantic versioning](https://semver.org); the README says what 
 
 ## Unreleased
 
+- Bot link: a bot too old to answer the link handshake (older than 1.4.0) no longer leaves the plugin stuck on
+  "connecting". After 10 seconds it stops and says to update the bot (bridge contract 1.3).
 - Inside: the Capture dock follows the plugin's layers, with tests for which sources it lists, the hooked-window
   text and the window menu. It works as before.
 - Inside: the Live Scenes dock follows the plugin's layers, with tests for adding, removing, reordering, following

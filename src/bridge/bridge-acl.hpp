@@ -51,6 +51,8 @@ public:
 	// ---- the transport's side (any thread) ----
 	std::function<void(const QByteArray &frame)> send; // set by the transport; thread-safe
 	std::function<void()> refuse;                      // the bot speaks another major version: stop retrying
+	// How long the plugin waits for the bot's HELLO (contract section 3.4); tests shorten it.
+	void setHelloTimeout(int ms);
 	void onOpen();                                     // sends the HELLO
 	void onFrame(const QByteArray &frame);
 	void onClosed();
@@ -85,6 +87,8 @@ private:
 	std::atomic<bool> linked_{false};
 	QHash<QString, QString> outputKinds_; // UI thread: output name -> kind, from the last snapshot
 	QTimer droppedTimer_;
+	QTimer helloTimer_; // runs from the plugin's HELLO until the bot's (UI thread)
+	void helloTimedOut();
 };
 
 } // namespace fiji::bridge
