@@ -20,6 +20,7 @@
 #include <list>
 #include <QDockWidget>
 #include <QMainWindow>
+#include <QPointer>
 #include <QThread>
 
 obs_websocket_vendor vendor = nullptr;
@@ -62,7 +63,7 @@ extern std::list<CanvasCloneDock *> canvas_clone_docks;
 #include "../controller/outputs-controller.hpp"
 #include "../view/output-dock.hpp"
 // The Outputs dock (its start/stop all and group requests ask the same questions as its buttons) and the outputs.
-extern fiji::view::OutputDock *output_dock;
+extern QPointer<fiji::view::OutputDock> output_dock;
 fiji::controller::OutputsController *fiji_outputs();
 // Runs fn on target's thread and waits (defined below).
 static void run_on_ui(QObject *target, const std::function<void()> &fn);

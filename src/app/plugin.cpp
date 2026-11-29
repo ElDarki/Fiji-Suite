@@ -124,7 +124,10 @@ struct OutputsParts {
 	fiji::controller::OutputsController controller{catalog, main, hotkeys};
 };
 static OutputsParts *outputs = nullptr;
-fiji::view::OutputDock *output_dock = nullptr;
+// Docks handed to obs_frontend_add_dock_by_id belong to OBS: it deletes them with its main window (before
+// obs_module_unload) or in obs_frontend_remove_dock. QPointer turns null when that happens, so nothing here can
+// reach a dock OBS has already freed, and nothing here deletes one.
+QPointer<fiji::view::OutputDock> output_dock;
 
 // For obs-websocket and the Multiview: the outputs, or null before the docks are made / after unload.
 fiji::controller::OutputsController *fiji_outputs()
@@ -139,7 +142,7 @@ struct PropertiesParts {
 	fiji::controller::PropertiesController controller{session};
 };
 static PropertiesParts *properties = nullptr;
-static fiji::view::PropertiesDock *properties_dock = nullptr;
+static QPointer<fiji::view::PropertiesDock> properties_dock;
 
 // For the Filters and Transform docks: show this source's (a filter's, a transition's) settings, and the dock.
 void fiji_properties_open(OBSSource source)
@@ -171,7 +174,7 @@ struct FiltersParts {
 	fiji::controller::FiltersController controller{model, obs, filters_open};
 };
 static FiltersParts *filters = nullptr;
-static fiji::view::FiltersDock *filters_dock = nullptr;
+static QPointer<fiji::view::FiltersDock> filters_dock;
 
 // For the Properties dock (src/view/properties-dock.cpp), from any thread: show this source's filters, or stop.
 void fiji_filters_show(OBSSource source)
@@ -205,7 +208,7 @@ struct TransformParts {
 	fiji::controller::TransformController controller{item};
 };
 static TransformParts *transform = nullptr;
-static fiji::view::TransformDock *transform_dock = nullptr;
+static QPointer<fiji::view::TransformDock> transform_dock;
 // Live Scenes: the list (model), OBS's scenes (port), what the dock and obs-websocket do with it (controller), and
 // saving it with the scene collection. Made with the docks; the dock itself is OBS's to delete.
 struct LiveScenesParts {
@@ -215,7 +218,7 @@ struct LiveScenesParts {
 	std::unique_ptr<fiji::obs::ObsLiveScenesSync> sync;
 };
 LiveScenesParts *live_scenes = nullptr;
-fiji::view::LiveScenesDock *live_scenes_dock = nullptr;
+QPointer<fiji::view::LiveScenesDock> live_scenes_dock;
 
 static void live_scenes_program_changed()
 {
@@ -259,7 +262,7 @@ struct StatsParts {
 	explicit StatsParts(fiji::model::StatsNames names) : stats(std::move(names)) {}
 };
 static StatsParts *stats = nullptr;
-static fiji::view::StatsDock *stats_dock = nullptr;
+static QPointer<fiji::view::StatsDock> stats_dock;
 
 static QString stats_mode_setting(const QString &mode)
 {
@@ -322,7 +325,7 @@ struct TransitionsParts {
 	fiji::controller::TransitionsController controller{frontend, frontend};
 };
 static TransitionsParts *transitions = nullptr;
-static fiji::view::TransitionsDock *transitions_dock = nullptr;
+static QPointer<fiji::view::TransitionsDock> transitions_dock;
 
 // For the Scenes dock (src/view/scenes-dock.cpp): it switched canvas, or that canvas's transition changed.
 void fiji_transitions_use_canvas(obs_canvas_t *canvas, CanvasDock *canvasDock)
@@ -1640,10 +1643,9 @@ void obs_module_unload()
 		obs_hotkey_unregister(multiview_over_preview_hotkey);
 	}
 
-	if (output_dock) {
-		delete output_dock;
-		output_dock = nullptr;
-	}
+	// OBS has deleted the output dock with its main window (deleting it here as well crashed OBS on exit, 0.12.0);
+	// only its controller is ours.
+	output_dock = nullptr;
 	delete outputs;
 	outputs = nullptr;
 	delete modesTabBar;
