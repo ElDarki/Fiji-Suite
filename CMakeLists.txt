@@ -64,50 +64,48 @@ PROPERTIES AUTOMOC ON
             AUTORCC ON)
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/src/version.h.in ${CMAKE_CURRENT_SOURCE_DIR}/src/version.h)
+# Third-party headers kept as they come (obs-websocket's vendor API).
+target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/deps/obs-websocket-api)
 
 if(OS_WINDOWS)
   configure_file(cmake/windows/resources/installer-Windows.iss.in "${CMAKE_CURRENT_BINARY_DIR}/installer-Windows.generated.iss")
 endif()
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/fiji-suite.cpp
-  src/component-source.c
+  src/app/plugin.cpp
+  src/obs/component-source.c
   resources.qrc
   src/version.h)
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/docks/canvas-dock.cpp
-  src/docks/canvas-dock.hpp
-  src/docks/canvas-clone-dock.cpp
-  src/docks/canvas-clone-dock.hpp
-  src/docks/multiview-dock.cpp
-  src/docks/multiview-dock.hpp
-  src/docks/output-dock.cpp
-  src/docks/output-dock.hpp
-  src/docks/properties-dock.cpp
-  src/docks/properties-dock.hpp
-  src/docks/scenes-dock.cpp
-  src/docks/scenes-dock.hpp
-  src/docks/sources-dock.cpp
-  src/docks/sources-dock.hpp
-  src/docks/transform-dock.cpp
-  src/docks/transform-dock.hpp)
+  src/view/canvas-dock.hpp
+  src/view/canvas-dock.cpp
+  src/app/canvas-docks.cpp
+  src/app/canvas-docks.hpp
+  src/view/canvas-clone-dock.cpp
+  src/controller/clone-controller.cpp
+  src/controller/clone-controller.hpp
+  src/view/canvas-clone-dock.hpp
+  src/view/multiview-dock.cpp
+  src/view/multiview-dock.hpp
+  src/view/scenes-dock.cpp
+  src/view/scenes-dock.hpp
+  src/view/sources-dock.cpp
+  src/view/sources-dock.hpp)
+
+target_sources(${PROJECT_NAME} PRIVATE)
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/decks/local-server.cpp
-  src/decks/local-server.hpp)
-
-target_sources(${PROJECT_NAME} PRIVATE
-  src/dialogs/config-dialog.cpp
-  src/dialogs/config-dialog.hpp
-  src/dialogs/ffmpeg-output-dialog.cpp
-  src/dialogs/ffmpeg-output-dialog.hpp
-  src/dialogs/name-dialog.cpp
-  src/dialogs/name-dialog.hpp
-  src/dialogs/record-output-dialog.cpp
-  src/dialogs/record-output-dialog.hpp
-  src/dialogs/stream-output-dialog.cpp
-  src/dialogs/stream-output-dialog.hpp)
+  src/view/config-dialog.cpp
+  src/view/config-dialog.hpp
+  src/view/ffmpeg-output-dialog.cpp
+  src/view/ffmpeg-output-dialog.hpp
+  src/view/name-dialog.cpp
+  src/view/name-dialog.hpp
+  src/view/record-output-dialog.cpp
+  src/view/record-output-dialog.hpp
+  src/view/stream-output-dialog.cpp
+  src/view/stream-output-dialog.hpp)
 
 # The MVC + State layers (CLAUDE.md).
 set(FIJI_CORE_SOURCES
@@ -144,27 +142,44 @@ set(FIJI_CORE_SOURCES
   src/model/deck-engine.hpp
   src/model/deck-model.cpp
   src/model/deck-model.hpp
+  src/model/data.cpp
+  src/model/data.hpp
+  src/model/display-fit.cpp
+  src/model/display-fit.hpp
+  src/model/encoding.cpp
+  src/model/encoding.hpp
+  src/model/hotkeys.hpp
   src/model/captures.cpp
   src/model/captures.hpp
   src/model/live-scenes.cpp
   src/model/live-scenes.hpp
   src/model/filters.cpp
   src/model/filters.hpp
+  src/model/item-transform.cpp
+  src/model/item-transform.hpp
   src/model/multiview.cpp
   src/model/multiview.hpp
   src/model/local-store.hpp
   src/model/obs-status.cpp
   src/model/obs-status.hpp
+  src/model/output-info.cpp
+  src/model/output-info.hpp
   src/model/output-sequence.cpp
   src/model/output-sequence.hpp
   src/model/output-targets.cpp
   src/model/output-targets.hpp
+  src/model/property-form.cpp
+  src/model/property-form.hpp
   src/model/output-stats.cpp
   src/model/output-stats.hpp
   src/model/release-version.cpp
   src/model/release-version.hpp
+  src/model/stream-platforms.cpp
+  src/model/stream-platforms.hpp
   src/model/theme-files.cpp
   src/model/theme-files.hpp
+  src/model/web-files.cpp
+  src/model/web-files.hpp
   src/model/transitions.cpp
   src/model/transitions.hpp
   src/obs/deck-port.hpp
@@ -187,6 +202,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   ${FIJI_CORE_SOURCES}
   src/bridge/bot-link.cpp
   src/bridge/bot-link.hpp
+  src/bridge/deck-server.cpp
+  src/bridge/deck-server.hpp
   src/bridge/link-transport.cpp
   src/bridge/link-transport.hpp
   src/obs/obs-data-store.cpp
@@ -201,6 +218,67 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-filters.hpp
   src/obs/obs-look.cpp
   src/obs/obs-look.hpp
+  src/obs/obs-icons.cpp
+  src/obs/obs-icons.hpp
+  src/controller/properties-controller.cpp
+  src/controller/properties-controller.hpp
+  src/controller/transform-controller.cpp
+  src/controller/transform-controller.hpp
+  src/controller/outputs-controller.cpp
+  src/controller/outputs-controller.hpp
+  src/controller/settings-controller.cpp
+  src/controller/canvas-controller.cpp
+  src/controller/canvas-controller.hpp
+  src/controller/settings-controller.hpp
+  src/obs/property-session.cpp
+  src/obs/property-session.hpp
+  src/obs/scene-selection.cpp
+  src/obs/scene-selection.hpp
+  src/obs/item-transformer.cpp
+  src/obs/item-transformer.hpp
+  src/obs/output-entry.cpp
+  src/obs/output-entry.hpp
+  src/obs/main-outputs.cpp
+  src/obs/main-outputs.hpp
+  src/obs/output-catalog.cpp
+  src/obs/output-catalog.hpp
+  src/obs/frontend-settings.cpp
+  src/obs/frontend-settings.hpp
+  src/obs/canvas-editor.cpp
+  src/obs/obs-scene-items.cpp
+  src/obs/canvas-scenes.cpp
+  src/obs/canvas-clone.cpp
+  src/obs/canvas-clone.hpp
+  src/obs/followed-scenes.cpp
+  src/obs/followed-scenes.hpp
+  src/model/scenes.hpp
+  src/obs/canvas-scenes.hpp
+  src/obs/scene-undo.cpp
+  src/obs/scene-undo.hpp
+  src/obs/obs-scene-items.hpp
+  src/model/scene-items.hpp
+  src/model/canvas.hpp
+  src/app/obs-picture.cpp
+  src/app/projectors.cpp
+  src/app/canvas-preview.cpp
+  src/app/canvas-preview.hpp
+  src/app/projectors.hpp
+  src/app/obs-picture.hpp
+  src/view/picture.cpp
+  src/view/picture.hpp
+  src/controller/multiview-controller.hpp
+  src/obs/canvas-editor.hpp
+  src/obs/settings-catalog.cpp
+  src/obs/settings-catalog.hpp
+  src/obs/ffmpeg-catalog.cpp
+  src/obs/obs-hotkeys.cpp
+  src/obs/obs-hotkeys.hpp
+  src/obs/deck-server-settings.cpp
+  src/obs/deck-server-settings.hpp
+  src/obs/display.cpp
+  src/obs/display.hpp
+  src/obs/safe-areas.cpp
+  src/obs/safe-areas.hpp
   src/obs/obs-captures.cpp
   src/obs/obs-captures.hpp
   src/obs/obs-live-scenes.cpp
@@ -211,6 +289,26 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/request-obs-api.hpp
   src/obs/obs-transitions.cpp
   src/obs/obs-transitions.hpp
+  src/view/text.cpp
+  src/view/text.hpp
+  src/view/icons.cpp
+  src/view/icons.hpp
+  src/view/property-form-widget.cpp
+  src/view/property-form-widget.hpp
+  src/view/properties-dock.cpp
+  src/view/properties-dock.hpp
+  src/view/transform-dock.cpp
+  src/view/transform-dock.hpp
+  src/view/output-widget.cpp
+  src/view/output-widget.hpp
+  src/view/output-dock.cpp
+  src/view/output-dock.hpp
+  src/view/display-widget.cpp
+  src/view/display-widget.hpp
+  src/app/obs-display-widget.cpp
+  src/app/obs-display-widget.hpp
+  src/app/deck-server.cpp
+  src/app/deck-server.hpp
   src/view/restart-notice.cpp
   src/view/restart-notice.hpp
   src/view/transitions-dock.cpp
@@ -219,8 +317,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/filters-dock.hpp
   src/obs/obs-stats.cpp
   src/obs/obs-stats.hpp
-  src/view/restart-notice.cpp
-  src/view/restart-notice.hpp
   src/view/stats-dock.cpp
   src/view/stats-dock.hpp
   src/view/update-offer.cpp
@@ -231,48 +327,46 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/live-scenes-dock.hpp)
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/utils/fiji-events.hpp
-  src/utils/color.cpp
-  src/utils/event-filter.cpp
-  src/utils/icon.cpp
-  src/utils/obs-websocket.cpp
-  src/utils/widgets/accessible-alignment-cell.cpp
-  src/utils/widgets/accessible-alignment-selector.cpp
-  src/utils/widgets/alignment-selector.cpp
-  src/utils/widgets/double-slider.cpp
-  src/utils/widgets/focus-scroll-spinbox.cpp
-  src/utils/widgets/hotkey-edit.cpp
-  src/utils/widgets/locked-checkbox.cpp
-  src/utils/widgets/output-widget.cpp
-  src/utils/widgets/pixmap-label.cpp
-  src/utils/widgets/scene-list-widget-item.cpp
-  src/utils/widgets/slider-ignore-scroll.cpp
-  src/utils/widgets/source-tree.cpp
-  src/utils/widgets/stream-key-input.cpp
-  src/utils/widgets/switching-splitter.cpp
-  src/utils/widgets/projector.cpp
-  src/utils/widgets/qt-display.cpp
-  src/utils/widgets/visibility-checkbox.cpp
-  src/utils/color.hpp
-  src/utils/event-filter.hpp
-  src/utils/icon.hpp
-  src/utils/widgets/accessible-alignment-cell.hpp
-  src/utils/widgets/accessible-alignment-selector.hpp
-  src/utils/widgets/alignment-selector.hpp
-  src/utils/widgets/double-slider.hpp
-  src/utils/widgets/focus-scroll-spinbox.hpp
-  src/utils/widgets/hotkey-edit.hpp
-  src/utils/widgets/locked-checkbox.hpp
-  src/utils/widgets/output-widget.hpp
-  src/utils/widgets/pixmap-label.hpp
-  src/utils/widgets/scene-list-widget-item.hpp
-  src/utils/widgets/slider-ignore-scroll.hpp
-  src/utils/widgets/source-tree.hpp
-  src/utils/widgets/stream-key-input.hpp
-  src/utils/widgets/switching-splitter.hpp
-  src/utils/widgets/projector.hpp
-  src/utils/widgets/qt-display.hpp
-  src/utils/widgets/visibility-checkbox.hpp)
+  src/app/fiji-events.hpp
+  src/view/color.cpp
+  src/view/event-filter.cpp
+  src/app/obs-websocket.cpp
+  src/view/widgets/accessible-alignment-cell.cpp
+  src/view/widgets/accessible-alignment-selector.cpp
+  src/view/widgets/alignment-selector.cpp
+  src/view/widgets/double-slider.cpp
+  src/view/widgets/focus-scroll-spinbox.cpp
+  src/view/widgets/hotkey-edit.cpp
+  src/view/widgets/locked-checkbox.cpp
+  src/view/widgets/pixmap-label.cpp
+  src/view/widgets/scene-list-widget-item.cpp
+  src/view/widgets/slider-ignore-scroll.cpp
+  src/view/source-tree.cpp
+  src/view/item-menus.cpp
+  src/view/sources-panel.cpp
+  src/view/widgets/stream-key-input.cpp
+  src/view/widgets/switching-splitter.cpp
+  src/view/projector.cpp
+  src/view/widgets/visibility-checkbox.cpp
+  src/view/color.hpp
+  src/view/event-filter.hpp
+  src/view/widgets/accessible-alignment-cell.hpp
+  src/view/widgets/accessible-alignment-selector.hpp
+  src/view/widgets/alignment-selector.hpp
+  src/view/widgets/double-slider.hpp
+  src/view/widgets/focus-scroll-spinbox.hpp
+  src/view/widgets/hotkey-edit.hpp
+  src/view/widgets/locked-checkbox.hpp
+  src/view/widgets/pixmap-label.hpp
+  src/view/widgets/scene-list-widget-item.hpp
+  src/view/widgets/slider-ignore-scroll.hpp
+  src/view/source-tree.hpp
+  src/view/item-menus.hpp
+  src/view/sources-panel.hpp
+  src/view/widgets/stream-key-input.hpp
+  src/view/widgets/switching-splitter.hpp
+  src/view/projector.hpp
+  src/view/widgets/visibility-checkbox.hpp)
 
 if(BUILD_OUT_OF_TREE)
 	set_target_properties_plugin(${CMAKE_PROJECT_NAME} PROPERTIES OUTPUT_NAME ${_name})

@@ -25,6 +25,13 @@
 #include "../src/state/output-states.hpp"
 #include "../src/obs/obs-api.hpp"
 #include "../src/state/link-state.hpp"
+#include "../src/model/data.hpp"
+#include "../src/model/output-info.hpp"
+#include "../src/model/item-transform.hpp"
+#include "../src/model/property-form.hpp"
+#include "../src/model/web-files.hpp"
+#include "../src/model/display-fit.hpp"
+#include "../src/model/stream-platforms.hpp"
 #include "../src/model/captures.hpp"
 #include "../src/controller/capture-controller.hpp"
 #include "../src/obs/capture-port.hpp"
@@ -1331,6 +1338,164 @@ static void test_output_sequence()
 	CHECK(!outputs.tried.contains("output:D"));
 }
 
+// ---- streaming platforms ---------------------------------------------------------------------------------------
+static void test_stream_platforms()
+{
+	CHECK(model::isTwitchServer("rtmp://live.twitch.tv/app"));
+	CHECK(model::isTwitchServer("rtmps://ingest.global-contribute.live-video.net/app"));
+	CHECK(!model::isTwitchServer("rtmp://a.rtmp.youtube.com/live2"));
+	CHECK(model::platformOf("rtmp://a.rtmp.youtube.com/live2") == "youtube");
+	CHECK(model::platformOf("rtmps://fa723fc1b171.global-contribute.live-video.net/app") == "kick");
+	CHECK(model::platformOf("rtmp://push.tiktokcdn.com/x") == "tiktok");
+	CHECK(model::platformOf("rtmps://live-api-s.facebook.com:443/rtmp/") == "facebook");
+	CHECK(model::platformOf("rtmp://livepush.trovo.live/live/") == "trovo");
+	CHECK(model::platformOf("srt://my.own.server:9000") == "unknown");
+}
+
+// ---- fitting a canvas into a preview ---------------------------------------------------------------------------
+static void test_display_fit()
+{
+	int x = 0, y = 0;
+	float scale = 0;
+	model::scaleAndCenter(1920, 1080, 960, 1080, x, y, scale); // a tall window: full width, centred vertically
+	CHECK(scale == 0.5f && x == 0 && y == 270);
+	model::scaleAndCenter(1080, 1920, 1920, 1080, x, y, scale); // a vertical canvas in a wide window
+	CHECK(qAbs(scale - 0.5625f) < 1e-6 && x == 657 && y == 0);
+	model::scaleAndCenter(1920, 1080, 1920, 1080, x, y, scale);
+	CHECK(scale == 1.0f && x == 0 && y == 0);
+	model::centerAtScale(1920, 1080, 1000, 1000, x, y, 0.25f);
+	CHECK(x == 260 && y == 365);
+}
+
+// ---- the deck pages' files -------------------------------------------------------------------------------------
+static void test_web_files()
+{
+	CHECK(model::isWebFileName("board.html") && model::isWebFileName("deck-engine.js") && model::isWebFileName("a_b-1.css"));
+	CHECK(!model::isWebFileName("../bot.env") && !model::isWebFileName(".hidden") && !model::isWebFileName("sub/dir.js"));
+	CHECK(!model::isWebFileName("") && !model::isWebFileName("C:\\x"));
+	CHECK(model::webContentType("board.html") == "text/html; charset=utf-8");
+	CHECK(model::webContentType("x.woff2") == "font/woff2" && model::webContentType("x.bin") == "application/octet-stream");
+}
+
+// ---- property forms --------------------------------------------------------------------------------------------
+static void test_property_form()
+{
+	model::Field a, b, group, inner;
+	a.name = "a";
+	b.name = "b";
+	b.visible = false;
+	inner.name = "inner";
+	group.name = "group";
+	group.kind = model::FieldKind::Group;
+	group.children = {inner};
+	const auto before = model::visibilityOf({a, b, group});
+	CHECK(before.size() == 4 && before.value("a") && !before.value("b") && before.value("inner"));
+
+	QHash<QString, bool> after = before;
+	after["b"] = true;     // shown now
+	after["inner"] = false; // hidden now
+	after.remove("a");      // gone: counts as hidden
+	after["new"] = true;    // a new visible field
+	auto changes = model::visibilityChanges(before, after);
+	CHECK(changes.size() == 4 && changes.value("b") && !changes.value("inner") && !changes.value("a") && changes.value("new"));
+	CHECK(model::visibilityChanges(before, before).isEmpty());
+
+	CHECK(model::isOpenableUrl("https://obsproject.com/help"));
+	CHECK(model::isOpenableUrl("http://localhost:8080/"));
+	CHECK(!model::isOpenableUrl("file:///etc/passwd") && !model::isOpenableUrl("javascript:alert(1)") && !model::isOpenableUrl(""));
+}
+
+// ---- the Transform dock's rules --------------------------------------------------------------------------------
+static void test_item_transform()
+{
+	using namespace model;
+	CHECK(alignmentAt(0) == (AlignTop | AlignLeft) && alignmentAt(4) == AlignCenter && alignmentAt(8) == (AlignBottom | AlignRight));
+	for (int i = 0; i < 9; i++) {
+		CHECK(indexOfAlignment(alignmentAt(i)) == i);
+	}
+	CHECK(indexOfAlignment(AlignLeft | AlignRight) == 0); // not one of the nine
+	CHECK(alignmentRatio(AlignCenter).x == 0.5 && alignmentRatio(AlignRight | AlignBottom).y == 1.0 &&
+	      alignmentRatio(AlignLeft | AlignTop).x == 0.0);
+	// the list follows OBS's obs_bounds_type order, so the index is the value (it did not before: Stretch and
+	// "max only" were swapped)
+	const auto keys = boundsLocaleKeys();
+	CHECK(keys.size() == 7 && keys[int(Bounds::Stretch)].endsWith("Stretch") && keys[int(Bounds::MaxOnly)].endsWith("MaxOnly"));
+	CHECK(!boundsControls(Bounds::None).size && !boundsControls(Bounds::None).alignment);
+	CHECK(boundsControls(Bounds::Stretch).size && !boundsControls(Bounds::Stretch).alignment);
+	CHECK(boundsControls(Bounds::ScaleOuter).cropToBounds && !boundsControls(Bounds::ScaleInner).cropToBounds);
+}
+
+// ---- an output's settings, as the Outputs dock reads them --------------------------------------------------------
+static void test_output_info()
+{
+	model::OutputInfo o;
+	o.type = "stream";
+	CHECK(model::isStreamOutput(o) && !model::isRecordOutput(o));
+	o.type = "backtrack";
+	CHECK(!model::isStreamOutput(o) && model::isRecordOutput(o));
+	o.type = "ffmpeg";
+	CHECK(model::isStreamOutput(o) && !model::isRecordOutput(o)); // an FFmpeg output sending to a server
+	o.saveFile = true;
+	CHECK(!model::isStreamOutput(o) && model::isRecordOutput(o));
+	o.type = "virtual_cam";
+	CHECK(!model::isStreamOutput(o) && !model::isRecordOutput(o));
+
+	CHECK(model::canvasLabel(o, "Main") == "Main");
+	o.canvas = "Vertical";
+	CHECK(model::canvasLabel(o, "Main") == "Vertical");
+	o.encoderCanvases = {"", "Vertical", ""};
+	CHECK(model::canvasLabel(o, "Main") == "Main, Vertical");
+
+	CHECK(model::elapsedLabel(65000) == "01:05" && model::elapsedLabel(3725000) == "01:02:05");
+}
+
+// ---- settings trees with OBS data's semantics --------------------------------------------------------------------
+static void test_data()
+{
+	model::Data d;
+	CHECK(d.getString("missing").isEmpty() && d.getInt("missing") == 0 && !d.getBool("missing") && d.getObj("missing").isNull());
+	d.setDefaultInt("port", 28190);
+	CHECK(d.getInt("port") == 28190 && !d.hasUserValue("port"));
+	d.setInt("port", 4455);
+	CHECK(d.getInt("port") == 4455 && d.hasUserValue("port"));
+	d.erase("port");
+	CHECK(d.getInt("port") == 28190);
+
+	// shared: an item changed through any handle is changed everywhere
+	model::DataArray outputs;
+	model::Data stream;
+	stream.setString("name", "TikTok");
+	outputs.append(stream);
+	d.setArray("outputs", outputs);
+	d.getArray("outputs").item(0).setString("group", "Phones");
+	CHECK(stream.getString("group") == "Phones");
+	CHECK(d.getArray("outputs").item(5).isNull() && d.getArray("outputs").count() == 1);
+
+	// a copy is not shared
+	model::Data copy = d.copy();
+	copy.getArray("outputs").item(0).setString("group", "PC");
+	CHECK(stream.getString("group") == "Phones");
+
+	// JSON as OBS writes it: values set, in the order set, defaults left out
+	d.setBool("on", true);
+	d.setDouble("ratio", 0.5);
+	const QJsonObject json = d.toJson();
+	CHECK(!json.contains("port") && json.value("on").toBool() && json.value("ratio").toDouble() == 0.5);
+	CHECK(json.keys().contains("outputs") && json.value("outputs").toArray().at(0).toObject().value("name").toString() == "TikTok");
+	const model::Data back = model::Data::fromJson(json);
+	CHECK(back.getArray("outputs").item(0).getString("group") == "Phones" && back.getBool("on") && back.getDouble("ratio") == 0.5);
+	CHECK(model::Data::fromJson(QJsonObject{{"bitrate", 6000}}).getInt("bitrate") == 6000);
+
+	model::Data over;
+	over.setString("name", "Other");
+	over.setObj("nested", model::Data::fromJson(QJsonObject{{"x", 1}}));
+	model::Data target = model::Data::fromJson(QJsonObject{{"name", "Mine"}, {"keep", true}});
+	target.apply(over);
+	CHECK(target.getString("name") == "Other" && target.getBool("keep") && target.getObj("nested").getInt("x") == 1);
+	over.getObj("nested").setInt("x", 2);
+	CHECK(target.getObj("nested").getInt("x") == 1); // applied as a copy
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1348,6 +1513,13 @@ int main(int argc, char **argv)
 	test_output_controller();
 	test_themes();
 	test_updates();
+	test_data();
+	test_output_info();
+	test_item_transform();
+	test_property_form();
+	test_web_files();
+	test_display_fit();
+	test_stream_platforms();
 	test_captures();
 	test_live_scenes();
 	test_transitions();

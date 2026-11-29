@@ -9,7 +9,7 @@
 #include <QMetaObject>
 #include <QRegularExpression>
 
-// The plugin's own canvases (src/docks/canvas-dock.cpp) and request table (src/utils/obs-websocket.cpp).
+// The plugin's own canvases (obs::CanvasScenes) and request table (src/app/obs-websocket.cpp).
 obs_canvas_t *fiji_find_canvas(const char *name); // borrowed; null when no Fiji Suite canvas has that name
 QString fiji_canvas_program_scene(const char *canvas);
 bool fiji_canvas_switch_scene(const char *canvas, const char *scene);

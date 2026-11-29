@@ -31,9 +31,8 @@ run the tests and publish the release. Ask before committing, tagging or pushing
 
 ## Architecture: MVC + State pattern. Read this before writing code.
 
-New code goes into the layers below; `tools/check-architecture.py` enforces the rules (CI and CTest run it).
-The code from before this layout (`src/docks`, `src/dialogs`, `src/utils`, `src/decks`, `src/fiji-suite.cpp`) is the
-legacy list in that script. It moves into the layers one piece at a time, and the list may only shrink.
+All code lives in the layers below; `tools/check-architecture.py` enforces the rules (CI and CTest run it). Its
+legacy list holds only `src/version.h.in` (the template CMake fills); nothing may be added to it.
 
 | Layer | Folder | What it is | May include |
 |---|---|---|---|
@@ -43,6 +42,7 @@ legacy list in that script. It moves into the layers one piece at a time, and th
 | View | `src/view/`, `data/web/` | Docks, dialogs, widgets, the deck web pages | model, state, controller |
 | Bridge | `src/bridge/` | The plugin's Anti-Corruption Layer to the bot (`BRIDGE_CONTRACT.md`) | controller, model, state |
 | OBS port | `src/obs/` | `ObsApi` (the libobs calls controllers need) and its real implementation; `ObsDataStore` | model |
+| App | `src/app/` | The composition root: the module's entry points (`plugin.cpp`), the obs-websocket requests, and the widgets that draw an OBS picture (canvas preview, pictures, projectors) | every layer, libobs and widgets in `.cpp` files |
 
 ### Model: local-first
 - Every model persists through `model::LocalStore`; the real one is `obs::ObsDataStore`, which writes `obs_data_t` JSON

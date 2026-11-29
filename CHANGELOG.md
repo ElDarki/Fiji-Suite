@@ -4,6 +4,18 @@ Versions follow [semantic versioning](https://semver.org); the README says what 
 
 ## Unreleased
 
+- Transform dock: "Stretch to bounds" and "Scale to inner bounds only" (MaxOnly) were swapped; each now sets the
+  bounds type it names.
+- Settings: Cancel now throws away every change, including changes inside the canvas and output lists (they used to
+  stay in the copy the dialog shares with the profile), and OK sees reliably what changed.
+- Canvas docks: dropping text on a canvas made an empty text source (the text went into the canvas's own settings);
+  it now becomes the text of the new source.
+- Scenes, canvas clone and source list: changes OBS reports from its own threads (scenes added, renamed or removed,
+  sources created) now reach the docks on the UI thread.
+- Inside: every dock, dialog and widget follows the plugin's layers. The canvas, canvas clone, Scenes and Sources
+  docks, the source list and its menus, the projector, the multiview and the settings dialogs are views over
+  controllers and ports; their OBS work is in `src/obs` (the canvas engine, the canvas editor, the scene items and the
+  clone); `src/app` puts it together. No legacy code is left. They work as before.
 - Bot link: a bot too old to answer the link handshake (older than 1.4.0) no longer leaves the plugin stuck on
   "connecting". After 10 seconds it stops and says to update the bot (bridge contract 1.3).
 - Themes: the "restart OBS to see the Fiji themes" notice now appears only when the theme files were really
