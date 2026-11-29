@@ -307,11 +307,12 @@ static void followedItemAdded(void *data, calldata_t *cd)
 {
 	QPointer<ObsSceneItems> port(static_cast<ObsSceneItems *>(data));
 	OBSSceneItem added = static_cast<obs_sceneitem_t *>(calldata_ptr(cd, "item"));
+	const bool select = !undoingScene();
 	QMetaObject::invokeMethod(
 		port.data(),
-		[port, added] {
+		[port, added, select] {
 			if (port)
-				emit port->itemAdded(ObsSceneItems::handle(added));
+				emit port->itemAdded(ObsSceneItems::handle(added), select);
 		},
 		Qt::QueuedConnection);
 }

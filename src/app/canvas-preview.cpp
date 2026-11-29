@@ -95,6 +95,16 @@ QWidget *CanvasPreview::makeProgramView(QWidget *parent)
 	return program_;
 }
 
+std::mutex *CanvasPreview::selectMutex()
+{
+	return editor_->selectMutex();
+}
+
+std::vector<obs_scene_item *> *CanvasPreview::hoveredItems()
+{
+	return editor_->hoveredItems();
+}
+
 void CanvasPreview::setPreviewEnabled(bool enabled)
 {
 	obs_display_set_enabled(GetDisplay(), enabled);

@@ -7,6 +7,10 @@
 #include "obs-display-widget.hpp"
 
 #include <memory>
+#include <mutex>
+#include <vector>
+
+struct obs_scene_item;
 
 class OBSEventFilter;
 
@@ -26,6 +30,9 @@ public:
 
 	// The program view (studio mode): an OBS display showing what the canvas outputs.
 	QWidget *makeProgramView(QWidget *parent);
+	// the items under the mouse, which the preview outlines (for the sources list)
+	std::mutex *selectMutex();
+	std::vector<obs_scene_item *> *hoveredItems();
 
 public slots:
 	void setPreviewEnabled(bool enabled);

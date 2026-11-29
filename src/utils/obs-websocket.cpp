@@ -1,6 +1,11 @@
 
+#include <obs.hpp>
+#include <obs-frontend-api.h>
+#include <util/config-file.h>
+#include <QCheckBox>
 #include "../docks/canvas-clone-dock.hpp"
-#include "../docks/canvas-dock.hpp"
+#include "../view/canvas-dock.hpp"
+#include "../obs/canvas-scenes.hpp"
 #include "../version.h"
 #include "../bridge/bot-link.hpp"
 #include "../app/deck-server.hpp"
@@ -663,7 +668,7 @@ void vendor_request_get_transitions(obs_data_t *request_data, obs_data_t *respon
 		}
 
 		auto ta = obs_data_array_create();
-		auto transitions = it->GetTransitions();
+		auto transitions = it->Engine().transitionSources();
 		for (const auto &t : transitions) {
 			auto tr = obs_data_create();
 			obs_data_set_string(tr, "name", obs_source_get_name(t));
@@ -743,7 +748,7 @@ void vendor_request_transitions_add(obs_data_t *request_data, obs_data_t *respon
 		    strcmp(obs_canvas_get_uuid(canvas), canvas_name) != 0) {
 			continue;
 		}
-		it->AddTransition(transition_type, transition_name, settings);
+		it->Engine().addTransitionFromData(transition_type, transition_name, settings);
 		obs_data_set_bool(response_data, "success", true);
 		obs_data_release(settings);
 		return;
@@ -773,7 +778,7 @@ void vendor_request_transitions_remove(obs_data_t *request_data, obs_data_t *res
 		    strcmp(obs_canvas_get_uuid(canvas), canvas_name) != 0) {
 			continue;
 		}
-		it->RemoveTransition(transition_name);
+		it->Engine().removeTransition(QString::fromUtf8(transition_name));
 		obs_data_set_bool(response_data, "success", true);
 		return;
 	}

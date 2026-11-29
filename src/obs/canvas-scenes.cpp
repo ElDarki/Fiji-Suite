@@ -1306,6 +1306,15 @@ QStringList CanvasScenes::transitionNames() const
 	return names;
 }
 
+QVector<obs_source *> CanvasScenes::transitionSources() const
+{
+	QVector<obs_source *> out;
+	for (const auto &tr : d->transitions) {
+		out.append(tr.Get());
+	}
+	return out;
+}
+
 QString CanvasScenes::currentTransition() const
 {
 	return d->selectedTransition;

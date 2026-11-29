@@ -21,9 +21,29 @@ obs_canvas *CanvasController::canvas() const
 	return engine_.canvas();
 }
 
+bool CanvasController::addScene(const QString &name, const QString &duplicateOf)
+{
+	return engine_.addScene(name, duplicateOf);
+}
+
 void CanvasController::saveCollection()
 {
 	engine_.saveCollection();
+}
+
+obs::TransitionSet *CanvasController::engineTransitionSet()
+{
+	return engine_.transitionSet();
+}
+
+void CanvasController::updateEngineSettings(obs_data *settings)
+{
+	engine_.updateSettings(settings);
+}
+
+bool &CanvasController::engineEditorLocked()
+{
+	return engine_.editorState().locked;
 }
 
 void CanvasController::setSceneOrder(std::function<QStringList()> order)

@@ -1,9 +1,14 @@
+#include <obs.hpp>
+#include <obs-frontend-api.h>
+#include <util/config-file.h>
+#include <QCheckBox>
 #include "../view/name-dialog.hpp"
-#include "canvas-dock.hpp"
+#include "../view/canvas-dock.hpp"
+#include "../obs/canvas-scenes.hpp"
 #include "scenes-dock.hpp"
 #include "../obs/obs-scene-items.hpp"
 #include <QPointer>
-#include "canvas-dock.hpp"
+#include "../view/canvas-dock.hpp"
 #include <obs-frontend-api.h>
 #include <obs-module.h>
 #include <QApplication>
@@ -388,11 +393,10 @@ void ScenesDock::SwitchToCanvas(obs_canvas_t *c)
 		obs_frontend_source_list_free(&scenes);
 	} else if (canvasDock) {
 		sceneList->blockSignals(true);
-		for (int idx = 0; idx < canvasDock->sceneList->count(); idx++) {
-			auto item = canvasDock->sceneList->item(idx);
-			auto sli = new QListWidgetItem(item->text(), sceneList);
-			sli->setData(Qt::UserRole, item->data(Qt::UserRole));
-			sli->setIcon(item->icon());
+		const QStringList linked = canvasDock->Engine().linkedSceneNames();
+		for (const auto &name : canvasDock->SceneNames()) {
+			auto sli = new QListWidgetItem(name, sceneList);
+			sli->setIcon(QIcon(linked.contains(name) ? ":/fiji/media/linked.svg" : ":/fiji/media/unlinked.svg"));
 			sceneList->addItem(sli);
 		}
 		sceneList->blockSignals(false);
@@ -630,7 +634,7 @@ void ScenesDock::ShowScenesContextMenu(QListWidgetItem *widget_item)
 	});
 
 	if (canvasDock) {
-		for (auto t : canvasDock->transitions) {
+		for (auto t : canvasDock->Engine().transitionSources()) {
 			const char *name = obs_source_get_name(t);
 			bool match = (name && curTransition && strcmp(name, curTransition) == 0);
 
@@ -738,8 +742,9 @@ void ScenesDock::ShowScenesContextMenu(QListWidgetItem *widget_item)
 				connect(checkBox, &QCheckBox::stateChanged, [this, src, checkBox] {
 #endif
 					if (canvasDock)
-						canvasDock->SetLinkedScene(
-							src, checkBox->isChecked() ? sceneList->currentItem()->text() : "");
+						canvasDock->Engine().setLinkedScene(
+							QString::fromUtf8(obs_source_get_uuid(src)),
+							checkBox->isChecked() ? sceneList->currentItem()->text() : "");
 					UpdateLinkedScenes();
 				});
 				auto *checkableAction = new QWidgetAction(linkedScenesMenu);

@@ -1,8 +1,15 @@
+#include <obs.hpp>
+#include <obs-frontend-api.h>
+#include <util/config-file.h>
+#include <QCheckBox>
+#include <QScreen>
+#include <QGuiApplication>
+#include <QStyle>
 #include "../app/projectors.hpp"
 #include "canvas-clone-dock.hpp"
 #include "../model/display-fit.hpp"
 #include "../view/icons.hpp"
-#include "canvas-dock.hpp"
+#include "../view/canvas-dock.hpp"
 #include <obs-module.h>
 #include <QGroupBox>
 #include <QGuiApplication>

@@ -20,7 +20,7 @@ SourcesDock::SourcesDock(SceneItemsPort *port_, QWidget *parent) : QFrame(parent
 	// the followed scene changing in OBS
 	auto sourceList = panel->tree();
 	connect(port, &SceneItemsPort::sceneChanged, sourceList, &SourceTree::RefreshItems);
-	connect(port, &SceneItemsPort::itemAdded, this, [this](SceneItem item) {
+	connect(port, &SceneItemsPort::itemAdded, this, [this](SceneItem item, bool) {
 		panel->tree()->Add(item);
 		port->selectOnly(item);
 	});

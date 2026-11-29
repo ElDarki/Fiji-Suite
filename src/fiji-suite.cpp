@@ -1,3 +1,7 @@
+#include <obs.hpp>
+#include <obs-frontend-api.h>
+#include <util/config-file.h>
+#include <QCheckBox>
 #include "view/config-dialog.hpp"
 #include "obs/obs-scene-items.hpp"
 #include <QPointer>
@@ -10,7 +14,9 @@
 #include <QUrl>
 #include "view/name-dialog.hpp"
 #include "docks/canvas-clone-dock.hpp"
-#include "docks/canvas-dock.hpp"
+#include "view/canvas-dock.hpp"
+#include "app/canvas-docks.hpp"
+#include "obs/canvas-scenes.hpp"
 #include "view/multiview-dock.hpp"
 #include "view/picture.hpp"
 #include "app/obs-picture.hpp"
@@ -577,7 +583,7 @@ void load_canvas(bool check_new_canvas)
 			if (cd) {
 				cd->UpdateSettings(t);
 			} else {
-				cd = new CanvasDock(t, main_window);
+				cd = fiji::app::makeCanvasDock(t, main_window);
 				std::string title = name;
 				if (obs_frontend_add_dock_by_id(name, title.c_str(), cd)) {
 					canvas_docks.push_back(cd);

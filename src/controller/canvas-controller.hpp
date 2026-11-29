@@ -14,10 +14,12 @@
 #include <functional>
 
 struct obs_canvas;
+struct obs_data;
 
 namespace fiji::obs {
 class CanvasScenes;
-}
+class TransitionSet;
+} // namespace fiji::obs
 
 namespace fiji::controller {
 
@@ -31,6 +33,9 @@ public:
 
 	obs::CanvasScenes &engine() const { return engine_; }
 	obs_canvas *canvas() const; // for the legacy code that still holds the dock
+	obs::TransitionSet *engineTransitionSet();     // for the Transitions dock
+	void updateEngineSettings(obs_data *settings);
+	bool &engineEditorLocked(); // the preview's lock, shared with the editor
 	// The scene list's order, for saving it with the scene collection.
 	void setSceneOrder(std::function<QStringList()> order);
 
@@ -58,6 +63,7 @@ public:
 	RenameResult renameScene(const QString &oldName, const QString &newName, bool alsoGlobal);
 	void logScenes(const QStringList &order);
 	void saveCollection();
+	bool addScene(const QString &name, const QString &duplicateOf = QString());
 	QStringList linkedSceneNames();
 	QVector<model::LinkCandidate> linkCandidates(const QString &sceneName);
 	void setLinkedScene(const QString &mainSceneUuid, const QString &linkedScene);

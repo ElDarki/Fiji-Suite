@@ -3,6 +3,7 @@
 #include <QListWidget>
 #include <QDockWidget>
 #include <obs.h>
+class CanvasDock;
 
 class ScenesDock : public QFrame {
 	Q_OBJECT

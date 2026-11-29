@@ -158,7 +158,7 @@ signals:
 	void groupReordered();
 	// the followed scene (ObsSceneItems::followScene) changing
 	void sceneChanged();
-	void itemAdded(fiji::model::SceneItem item);
+	void itemAdded(fiji::model::SceneItem item, bool select); // select: not while undoing
 	void sceneReordered();
 	void sceneRefreshed();
 	void collectionCleared(); // the scene collection is being unloaded

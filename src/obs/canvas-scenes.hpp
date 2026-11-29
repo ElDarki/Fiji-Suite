@@ -110,6 +110,7 @@ public:
 
 	// ---- transitions
 	QStringList transitionNames() const;
+	QVector<obs_source *> transitionSources() const; // for the request table
 	QString currentTransition() const;
 	bool transitionConfigurable(const QString &name) const;
 	void setCurrentTransition(const QString &name);

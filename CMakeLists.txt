@@ -78,8 +78,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/version.h)
 
 target_sources(${PROJECT_NAME} PRIVATE
-  src/docks/canvas-dock.cpp
-  src/docks/canvas-dock.hpp
+  src/view/canvas-dock.hpp
+  src/view/canvas-dock.cpp
+  src/app/canvas-docks.cpp
+  src/app/canvas-docks.hpp
   src/docks/canvas-clone-dock.cpp
   src/docks/canvas-clone-dock.hpp
   src/view/multiview-dock.cpp
