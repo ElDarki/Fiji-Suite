@@ -49,16 +49,17 @@ Only the dispatcher crosses threads: everything else stays on the thread that ow
 `STANDALONE` is a full working mode: decks, outputs and docks all work. Twitch-dependent controls are disabled with an
 explanation until `LINKED`, and the accepted capabilities say which bot features are there.
 
-## Moving the legacy code
+## How the legacy code moved
 
-`src/docks`, `src/dialogs`, `src/utils`, `src/decks` and `src/fiji-suite.cpp` predate the layers. Each piece moves in
-its own change: its data into a model, its life cycle into a state, its libobs calls into a handler behind `ObsApi`,
-its widgets into `src/view`, with tests for the model, state and handler. Then its entry leaves the legacy list.
+`src/docks`, `src/dialogs`, `src/utils`, `src/decks` and `src/fiji-suite.cpp` predated the layers. Each piece moved in
+its own change: its data into a model, its life cycle into a state, its libobs calls into a handler or adapter in
+`src/obs`, its widgets into `src/view`, with tests for the model, state and handler, and its entry left the legacy
+list. All of it has moved; the list now holds only `src/version.h.in`.
 
 Moved so far (0.6.0): the bot link. The curl transport, the ACL and `BotLink` are in `src/bridge/`; the link's life cycle
 is `state::LinkStateMachine`; bot commands run through `controller::CommandDispatcher` and `ObsCommandHandler`; and
 `obs::RequestObsApi` reaches OBS through the plugin's request table until those calls move into it as direct libobs
-calls. `fiji-suite.cpp` builds them when the module loads.
+calls. `src/app/plugin.cpp` builds them when the module loads.
 
 Moved in 0.7.0: the decks. `model::DeckModel` (saved through `obs::ObsDataStore`, still `decks.json`) and the deck
 engine (`model/deck-engine`), `state::DeckKeys` (idle, held, running, held and running),
@@ -87,7 +88,7 @@ and `obs::ObsLiveScenesSync` talk to OBS (the scenes, saving with the scene coll
 Moved (unreleased): the Transitions dock. `model::transitionNameProblem` and `model::copyChoices` are its rules,
 `controller::TransitionsController` works on the transitions of the canvas the Scenes dock shows through
 `obs/transition-port.hpp`: `obs::FrontendTransitions` for OBS's own (and the types and the duration), and the canvas
-dock's `CanvasDockTransitions` for a Fiji Suite canvas (legacy code implementing a port until the canvas dock moves).
+canvas engine's transition set (`obs::CanvasScenes::transitionSet()`) for a Fiji Suite canvas.
 `view::TransitionsDock` is the dock.
 Moved (unreleased): the Filters dock. `model::FilterList` holds the shown source's filters, with the rules for which
 types fit a source and for free names; `obs::ObsFilters` follows OBS into it and is the `obs/filter-port.hpp` that
@@ -97,8 +98,27 @@ changes filters (removing one stays undoable); `controller::FiltersController` i
 Moved (unreleased): the Stats dock. `model::OutputStats` matches OBS's encoders, outputs and canvases into rows and
 works out the rates, from a `model::StatsSnapshot` that `obs::ObsStatsSource` reads (`obs/stats-port.hpp`).
 `controller::StatsController` is the one-second clock's step, and `view::StatsDock` holds the table, the graphs and
-the grouped header; `fiji-suite.cpp` keeps its columns per dock mode.
+the grouped header; `src/app/plugin.cpp` keeps its columns per dock mode.
 Moved (unreleased): the Multiview's rules. `model::TileOutputs` says which outputs a canvas tile shows, their status
 lines, bitrate and dropped-frame warning, and whether the canvas is on air; `model::multiviewColumns` lays out the
-grid. The tiles that draw the canvases stay in `src/docks/multiview-dock.cpp` until there is a layer for OBS's
-display widget (the canvas dock needs the same).
+grid. `view::MultiviewDock` draws the tiles with pictures the app makes (`view::canvasPicture()`).
+Moved (unreleased), the rest of it:
+- **The app layer** (`src/app/`) is the composition root: `plugin.cpp` (the module's entry points, formerly
+  `fiji-suite.cpp`), the obs-websocket requests, and the widgets that draw an OBS picture: `app::ObsDisplayWidget`,
+  `app::ObsPicture` behind `view::canvasPicture()`/`sourcePicture()`, `app::openProjector` behind
+  `view::Projector::Open`, and `app::CanvasPreview` (the canvas editor's display). Views ask for these through
+  factories the app sets, so they never touch OBS rendering.
+- **The settings dialogs** (`src/view/config-dialog` and the output dialogs) edit the profile as `model::Data` through
+  `controller::SettingsController` and `obs/settings-catalog`; the hotkey editor uses `model::HotkeyPort`.
+- **The canvas editor**, `obs::CanvasEditor`: drawing the preview and editing scene items with the mouse and keys.
+- **The source list and its menus**: `view::SourceTree`, `view::SourcesPanel` and `view::ItemMenus` over
+  `model::SceneItemsPort` (`obs::ObsSceneItems`), used by the Sources dock and every canvas dock; scene undo is
+  `obs/scene-undo`.
+- **The canvas dock**: `obs::CanvasScenes` is the canvas (scenes, studio mode, transitions, links, saved layout,
+  drops), with a registry for code without a dock; `controller::CanvasController` and `view::CanvasDock` on top,
+  built by `app::makeCanvasDock`.
+- **The Scenes dock**: `view::ScenesDock` over `model::ScenesPort` (`obs::FollowedScenes`: the main canvas, a Fiji
+  canvas or another canvas).
+- **The canvas clone dock**: `obs::CanvasClone`, `controller::CloneController`, `view::CanvasCloneDock`.
+- **The projector** (`view::Projector`) and **the multiview** (`view::MultiviewDock` over
+  `controller::MultiviewController`).
