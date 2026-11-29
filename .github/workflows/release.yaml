@@ -52,6 +52,8 @@ jobs:
         run: node tests/import.test.js
       - name: Architecture rules
         run: python3 tools/check-architecture.py
+      - name: Style guide rules (deck pages)
+        run: python3 tools/check-guidelines.py
 
   windows:
     name: Windows x64
