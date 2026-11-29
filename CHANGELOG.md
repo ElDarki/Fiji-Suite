@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
-## Unreleased
+## 0.12.0
 
 - Decks: **toggle** keys switch on and off with each press (on runs the steps, off runs the On release list) and are
   filled teal with a check mark while on. **Press and hold** keys (for risky keys like End stream) fire only after

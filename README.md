@@ -175,8 +175,18 @@ The version number lives in three files, which must agree: `version` in `buildsp
 `data/manifest.json`, and the `<release>` line (version and date) in
 `build-aux/flatpak/com.obsproject.Studio.Plugin.FijiSuite.metainfo.xml`.
 
-1. Change the number in those three files and add a `## X.Y.Z` section to `CHANGELOG.md`.
-2. Commit, tag the commit `vX.Y.Z`, and push the commit and the tag.
+1. On the work branch, change the number in those three files and turn the changelog's "Unreleased" section into
+   `## X.Y.Z`.
+2. Merge the branch into `main`, tag the merge commit and push both in one go:
+
+   ```bash
+   git switch main && git pull
+   git merge --no-ff feature/<topic>
+   git tag -a vX.Y.Z -m "X.Y.Z"
+   git push --atomic origin main vX.Y.Z
+   ```
+
+   `--atomic` pushes `main` and the tag together, or neither.
 
 The GitHub workflow in `.github/workflows/release.yaml` then builds the Windows zip and the Flatpak,
 runs the tests, and publishes a GitHub release with those files and the changelog section. It stops without
