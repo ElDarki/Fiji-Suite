@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
-## Unreleased
+## 0.13.0
 
 - Reactive images: a new **Fiji Reactive Image** source. The avatar listens to any OBS audio source and shows a
   picture or .gif for idle, talking and loud, bounces with the level of the voice and can glow. Every setting is on
