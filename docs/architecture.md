@@ -81,6 +81,14 @@ registers the fonts and copies the themes, and `view::showRestartNotice` is the 
 Moved (unreleased): the Capture dock. `model::Captures` lists the game and window captures and the window each has
 hooked, `obs::ObsCaptures` follows OBS's sources into it and is the `obs/capture-port.hpp` for choosing a window,
 `controller::CaptureController` serves the settings menu, and `view::CaptureDock` is the dock.
+Moved (unreleased): the reactive image. `model::ReactionProfiles` stores the profiles (pictures and offsets per voice
+state, bounce, glow, thresholds) and holds the maths (`levelFromDb`, `bounceHeight`, `glowAmount`, `easeToward`),
+`state::ReactionStateMachine` has one class per voice state (idle, talking, loud) with hysteresis and a hold timer,
+`controller::ReactionController` serves `reaction.list / save / delete / preview` through the dispatcher (local
+actions, not in the bot contract), `obs::AudioLevelPort` is where the voice level comes from (`obs::ObsAudioLevels`
+is the obs_volmeter one, and a Discord provider can implement it later), `view::ReactionDock` edits the profiles and
+`app/reactive-image-source.cpp` is the source. The volmeter calls back on OBS's audio thread and only stores an
+atomic; the source destroys its subscription before it frees anything else.
 Moved (unreleased): the Live Scenes dock. `model::LiveScenes` is the list and which entry is on program,
 `controller::LiveScenesController` adds, removes, reorders and switches through `obs/scene-port.hpp`, `obs::ObsScenes`
 and `obs::ObsLiveScenesSync` talk to OBS (the scenes, saving with the scene collection, renames), and

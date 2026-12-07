@@ -2,6 +2,16 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## Unreleased
+
+- Reactive images: a new **Fiji Reactive Image** source and a **Reactions** dock. The avatar listens to any OBS audio
+  source and shows a picture or .gif for idle, talking and loud, bounces with the level of the voice and can glow.
+  Every state has its own offset and scale; thresholds, hold time and smoothing are per profile; "try it" buttons
+  pin the avatar to a state for setting it up.
+- Inside: `model::ReactionProfiles`, `state::ReactionStateMachine`, `controller::ReactionController`,
+  `obs::AudioLevelPort` (the seam for a future Discord voice provider) with `obs::ObsAudioLevels`, and
+  `view::ReactionDock`. The source itself is `app/reactive-image-source.cpp`. No change to the bot contract.
+
 ## 0.12.1
 
 - OBS no longer crashes after you close it. The plugin deleted its Outputs dock a second time after OBS had already
