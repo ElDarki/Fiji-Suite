@@ -48,6 +48,8 @@
 #include "../src/model/output-stats.hpp"
 #include "../src/controller/stats-controller.hpp"
 #include "../src/obs/stats-port.hpp"
+#include "../src/model/reaction-settings.hpp"
+#include "../src/state/reaction-state.hpp"
 #include "../src/model/multiview.hpp"
 
 #include <QCoreApplication>
@@ -1684,6 +1686,91 @@ static void test_data()
 	CHECK(target.getObj("nested").getInt("x") == 1); // applied as a copy
 }
 
+// ---- Reactive image ----------------------------------------------------------------------------------------
+static void test_reaction()
+{
+	// levels are decibels; the bounce and glow scale from the talking threshold up to 0 dB
+	CHECK(model::levelFromDb(-80, -48) == 0 && model::levelFromDb(-48, -48) == 0 && model::levelFromDb(0, -48) == 1);
+	CHECK(model::levelFromDb(-24, -48) == 0.5 && model::levelFromDb(6, -48) == 1);
+	CHECK(model::levelFromDb(-10, 0) == 0 && model::levelFromDb(-10, 3) == 0); // no room above the threshold
+	model::ReactionBounce bounce;
+	bounce.maxHeight = 40;
+	bounce.strength = 1.0;
+	CHECK(model::bounceHeight(0.5, bounce) == 20 && model::bounceHeight(2.0, bounce) == 40);
+	bounce.enabled = false;
+	CHECK(model::bounceHeight(1.0, bounce) == 0);
+	model::ReactionGlow glow;
+	CHECK(model::glowAmount(1.0, glow) == 0);
+	glow.enabled = true;
+	glow.strength = 2.0;
+	CHECK(model::glowAmount(0.3, glow) > 0.59 && model::glowAmount(0.9, glow) == 1.0);
+	CHECK(model::easeToward(0, 10, 16, 0) == 10);
+	const double eased = model::easeToward(0, 10, 16, 0.5);
+	CHECK(eased > 0 && eased < 10);
+	CHECK(model::easeToward(3, 10, 0, 0.5) == 3);
+
+	// defaults sit above a typical microphone noise floor, in dB
+	const model::ReactionSettings fresh;
+	CHECK(fresh.thresholds.talkDb == -48 && fresh.thresholds.loudDb == -30 && fresh.thresholds.hysteresisDb == 3);
+	CHECK(state::ReactionTuning().talkDb == -48 && state::ReactionTuning().loudDb == -30);
+
+	// silly values are clamped instead of refused
+	model::ReactionSettings bad;
+	bad.bounce.strength = 99;
+	bad.idle.scale = -4;
+	bad.talking.x = 1e9;
+	bad.thresholds.talkDb = -12;
+	bad.thresholds.loudDb = -40; // below talking
+	bad.thresholds.hysteresisDb = -5;
+	bad.thresholds.holdMs = -5;
+	bad.sanitize();
+	CHECK(bad.bounce.strength == 2 && bad.idle.scale == 0.05 && bad.talking.x == 4000);
+	CHECK(bad.thresholds.loudDb == -12 && bad.thresholds.hysteresisDb == 0 && bad.thresholds.holdMs == 0);
+	model::ReactionSettings loudAbove;
+	loudAbove.thresholds.talkDb = -200;
+	loudAbove.thresholds.loudDb = 50;
+	loudAbove.sanitize();
+	CHECK(loudAbove.thresholds.talkDb == -80 && loudAbove.thresholds.loudDb == 0);
+	model::ReactionSettings atZero;
+	atZero.thresholds.talkDb = 0; // the bounce scales from the talking level up to 0 dB, so it needs room above it
+	atZero.sanitize();
+	CHECK(atZero.thresholds.talkDb == -1 && model::levelFromDb(-0.5, atZero.thresholds.talkDb) == 0.5);
+	model::ReactionSettings kept;
+	kept.thresholds.talkDb = -40;
+	kept.thresholds.loudDb = -20;
+	kept.sanitize();
+	CHECK(kept.thresholds.talkDb == -40 && kept.thresholds.loudDb == -20 && kept.glow.color == "#ffffff");
+
+	// the state machine: thresholds in dB, hysteresis and the hold timer
+	using state::ReactionState;
+	state::ReactionStateMachine machine;
+	state::ReactionTuning tuning;
+	tuning.talkDb = -40;
+	tuning.loudDb = -20;
+	tuning.hysteresisDb = 3;
+	tuning.holdMs = 200;
+	machine.setTuning(tuning);
+	CHECK(machine.state() == ReactionState::Idle);
+	CHECK(!machine.tick(-100, 16) && machine.state() == ReactionState::Idle);
+	CHECK(!machine.tick(-45, 16) && machine.state() == ReactionState::Idle); // below -40 dB
+	CHECK(machine.tick(-35, 16) && machine.state() == ReactionState::Talking);
+	CHECK(!machine.tick(-5, 16) && machine.state() == ReactionState::Talking); // loud picture is off
+	tuning.useLoud = true;
+	machine.setTuning(tuning);
+	CHECK(machine.tick(-5, 16) && machine.state() == ReactionState::Loud);
+	CHECK(!machine.tick(-30, 100) && machine.state() == ReactionState::Loud); // not yet held long enough
+	CHECK(!machine.tick(-5, 16) && machine.quietMs() == 0);                  // a loud peak resets the timer
+	CHECK(!machine.tick(-30, 150) && machine.tick(-30, 100) && machine.state() == ReactionState::Talking);
+	CHECK(!machine.tick(-42, 300) && machine.state() == ReactionState::Talking); // inside the 3 dB band
+	CHECK(!machine.tick(-60, 150) && machine.tick(-60, 100) && machine.state() == ReactionState::Idle);
+	machine.force(ReactionState::Loud);
+	CHECK(machine.forced() && machine.state() == ReactionState::Loud);
+	CHECK(!machine.tick(-100, 5000) && machine.state() == ReactionState::Loud);
+	machine.release();
+	CHECK(machine.tick(-100, 16) || machine.tick(-100, 300));
+	CHECK(machine.state() != ReactionState::Loud);
+}
+
 int main(int argc, char **argv)
 {
 	QCoreApplication app(argc, argv);
@@ -1718,6 +1805,7 @@ int main(int argc, char **argv)
 	test_stats();
 	test_multiview();
 	test_output_sequence();
+	test_reaction();
 	if (failures) {
 		std::printf("%d check(s) failed\n", failures);
 		return 1;

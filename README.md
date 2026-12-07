@@ -39,6 +39,14 @@ press from OBS, a browser or your phone.
 - An editor for decks, and an importer for SAMMI decks that lists anything it could not convert.
 - Details: [docs/decks.md](docs/decks.md).
 
+**Reactive images**
+- A **Fiji Reactive Image** source (add it like any source): an avatar that listens to any OBS audio source (your mic,
+  or any other) and shows a picture or animated .gif for each voice state: idle, talking and, if you want it, loud.
+- Everything is in the source's **Properties**: a picture or .gif per state with its own X and Y offset and scale
+  (a .gif can loop or play once), a bounce that follows the level of your voice, a glow in a colour you pick, and
+  the voice levels in dB (where talking and loud start, the margin and hold time before it leaves a state).
+- **Try** buttons pin the avatar to a state for 10 seconds so you can check each picture without talking.
+
 **Other tools**
 - Copy and paste between sources on any canvas from the source's right-click menu: properties (between
   sources of the same type), transform and filters.
@@ -66,7 +74,7 @@ Fiji Suite adds its own docks and menu items. It does not rearrange your OBS win
 
 ## Requirements
 
-- OBS Studio 31.1 or newer.
+- OBS Studio 33 or newer.
 - Windows 10 or 11 (64-bit), or Linux with the Flatpak OBS from Flathub.
 - macOS is not supported yet.
 

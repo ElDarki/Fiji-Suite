@@ -169,6 +169,8 @@ set(FIJI_CORE_SOURCES
   src/model/output-targets.cpp
   src/model/output-targets.hpp
   src/model/property-form.cpp
+  src/model/reaction-settings.cpp
+  src/model/reaction-settings.hpp
   src/model/property-form.hpp
   src/model/output-stats.cpp
   src/model/output-stats.hpp
@@ -187,6 +189,7 @@ set(FIJI_CORE_SOURCES
   src/obs/obs-api.hpp
   src/obs/output-port.hpp
   src/obs/capture-port.hpp
+  src/obs/audio-level-port.hpp
   src/obs/scene-port.hpp
   src/obs/transition-port.hpp
   src/obs/stats-port.hpp
@@ -196,6 +199,8 @@ set(FIJI_CORE_SOURCES
   src/state/deck-keys.hpp
   src/state/deck-toggles.cpp
   src/state/deck-toggles.hpp
+  src/state/reaction-state.cpp
+  src/state/reaction-state.hpp
   src/state/output-states.cpp
   src/state/output-states.hpp
   src/state/link-state.cpp
@@ -284,6 +289,10 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/safe-areas.cpp
   src/obs/safe-areas.hpp
   src/obs/obs-captures.cpp
+  src/obs/obs-audio-level.cpp
+  src/obs/obs-audio-level.hpp
+  src/app/reactive-image-source.cpp
+  src/app/reactive-image-source.hpp
   src/obs/obs-captures.hpp
   src/obs/obs-live-scenes.cpp
   src/obs/obs-live-scenes.hpp

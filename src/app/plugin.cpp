@@ -41,6 +41,7 @@
 #include "../controller/output-controller.hpp"
 #include "../controller/update-checker.hpp"
 #include "../model/deck-model.hpp"
+#include "reactive-image-source.hpp"
 #include "../model/captures.hpp"
 #include "../model/live-scenes.hpp"
 #include "../model/filters.hpp"
@@ -1320,6 +1321,7 @@ bool obs_module_load(void)
 	blog(LOG_INFO, "[Fiji Suite] loaded version %s", PROJECT_VERSION);
 
 	obs_register_source(&component_info);
+	fiji::app::registerReactiveImage();
 
 	// Her fonts, and the Fiji Sun / Fiji Moon themes copied where OBS looks for them.
 	themes_added = fiji::obs::installLook();

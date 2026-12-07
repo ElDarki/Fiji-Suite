@@ -2,6 +2,18 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## 0.13.0
+
+- Reactive images: a new **Fiji Reactive Image** source. The avatar listens to any OBS audio source and shows a
+  picture or .gif for idle, talking and loud, bounces with the level of the voice and can glow. Every setting is on
+  the source's own Properties (per state: picture, offset, scale, loop; bounce; glow; the voice levels in dB), so it
+  is saved with the scene collection and copied with the source. **Try** buttons pin a state for 10 seconds.
+- Fiji Suite now targets OBS 33 only (it needs OBS 33 or newer): `buildspec.json` builds against OBS 33.0.1 and its
+  obs-deps and Qt.
+- Inside: `model::ReactionSettings` (the settings and the maths), `state::ReactionStateMachine`,
+  `obs::AudioLevelPort` (the seam for a future Discord voice provider) with `obs::ObsAudioLevels`, and the source in
+  `app/reactive-image-source.cpp`. No change to the bot contract.
+
 ## 0.12.1
 
 - OBS no longer crashes after you close it. The plugin deleted its Outputs dock a second time after OBS had already
