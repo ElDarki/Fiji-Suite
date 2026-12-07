@@ -1772,6 +1772,23 @@ static void test_reaction()
 	CHECK(machine.tick(0.0, 16) || machine.tick(0.0, 300));
 	CHECK(machine.state() != ReactionState::Loud);
 
+	// a profile starts above a typical mic noise floor
+	CHECK(model::ReactionProfile().thresholds.talk == 0.2 && model::ReactionProfile::fromJson({}).thresholds.talk == 0.2);
+	CHECK(state::ReactionTuning().talk == 0.2);
+
+	// a save the disk refused is reported, and the change still holds in memory
+	class RefusingStore final : public model::LocalStore {
+	public:
+		QJsonObject load(const QString &) const override { return {}; }
+		bool save(const QString &, const QJsonObject &) override { return false; }
+	};
+	RefusingStore refusing;
+	model::ReactionProfiles unlucky(refusing);
+	controller::ReactionController unluckyHandler(unlucky);
+	const auto refused = unluckyHandler.handle({"reaction.save", QJsonObject{{"profile", QJsonObject{{"name", "A"}}}}, {}, {}});
+	CHECK(!refused.ok && refused.code == "OBS_ERROR" && !unlucky.lastSaveOk() && unlucky.profiles().size() == 1);
+	CHECK(refused.result.value("profile").toObject().value("name").toString() == "A");
+
 	// the controller
 	MemoryStore store2;
 	model::ReactionProfiles library(store2);

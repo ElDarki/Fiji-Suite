@@ -16,6 +16,9 @@ namespace fiji::obs {
 class AudioLevelSubscription {
 public:
 	virtual ~AudioLevelSubscription() = default;
+	// True when what it listens to is gone: removed, renamed, or replaced by another source of the same name. The
+	// owner then drops it and listens again. Never called from the audio thread.
+	virtual bool stale() const { return false; }
 };
 
 class AudioLevelPort {

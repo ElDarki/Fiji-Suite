@@ -44,7 +44,7 @@ struct ReactionGlow {
 };
 
 struct ReactionThresholds {
-	double talk = 0.08;       // level that starts "talking"
+	double talk = 0.2;        // level that starts "talking" (about -48 dB: above a typical mic noise floor)
 	double loud = 0.5;        // level that starts "loud"
 	double hysteresis = 0.02; // how far below a threshold the level must fall to leave its state
 	int holdMs = 250;         // how long it must stay below before leaving (stops flicker between words)
@@ -84,6 +84,8 @@ public:
 	void load();
 	QList<ReactionProfile> profiles() const { return profiles_; }
 	bool find(const QString &id, ReactionProfile *out = nullptr) const;
+	// False when the last save or remove could not be written to disk (the change still holds until OBS closes).
+	bool lastSaveOk() const { return saveOk_; }
 
 	// Adds the profile, or replaces the one with the same id. Fills in a missing id and name. Returns it as stored.
 	ReactionProfile save(ReactionProfile profile);
@@ -97,6 +99,7 @@ private:
 
 	LocalStore &store_;
 	QList<ReactionProfile> profiles_;
+	bool saveOk_ = true;
 };
 
 } // namespace fiji::model

@@ -12,6 +12,8 @@
 #include <functional>
 
 class QCheckBox;
+class QHideEvent;
+class QLabel;
 class QComboBox;
 class QDoubleSpinBox;
 class QLineEdit;
@@ -23,7 +25,8 @@ struct ReactionProfile;
 } // namespace fiji::model
 namespace fiji::controller {
 class CommandDispatcher;
-}
+struct CommandResult;
+} // namespace fiji::controller
 
 namespace fiji::view {
 
@@ -40,6 +43,9 @@ public:
 	// OBS is exiting and the model and dispatcher are about to go: the dock stops touching them.
 	void exiting();
 
+protected:
+	void hideEvent(QHideEvent *event) override; // a pinned preview must not outlive the dock
+
 private:
 	struct PoseEditor {
 		QLineEdit *image = nullptr;
@@ -54,6 +60,7 @@ private:
 	void showProfile(const QString &id);
 	model::ReactionProfile collect() const;
 	void fill(const model::ReactionProfile &profile);
+	void report(const controller::CommandResult &result); // shows a failure (a save the disk refused), or clears it
 	void saveCurrent();
 	void deleteCurrent();
 	void preview(const QString &state);
@@ -83,6 +90,7 @@ private:
 	QDoubleSpinBox *loudLevel_ = nullptr;
 	QDoubleSpinBox *hysteresis_ = nullptr;
 	QSpinBox *hold_ = nullptr;
+	QLabel *status_ = nullptr;
 };
 
 } // namespace fiji::view

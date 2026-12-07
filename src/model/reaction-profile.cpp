@@ -92,7 +92,7 @@ ReactionProfile ReactionProfile::fromJson(const QJsonObject &o)
 	p.glow.color = glow.value(key("color")).toString(QStringLiteral("#ffffff"));
 
 	const auto t = o.value(key("thresholds")).toObject();
-	p.thresholds.talk = clamp(t.value(key("talk")).toDouble(0.08), 0, 1);
+	p.thresholds.talk = clamp(t.value(key("talk")).toDouble(0.2), 0, 1);
 	p.thresholds.loud = clamp(t.value(key("loud")).toDouble(0.5), 0, 1);
 	if (p.thresholds.loud < p.thresholds.talk) {
 		p.thresholds.loud = p.thresholds.talk; // "loud" can never sit below "talking"
@@ -156,7 +156,9 @@ bool ReactionProfiles::persist()
 	for (const auto &profile : profiles_) {
 		array.append(profile.toJson());
 	}
-	return store_.save(QLatin1String(kStoreKey), QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("profiles"), array}});
+	saveOk_ = store_.save(QLatin1String(kStoreKey),
+			      QJsonObject{{QStringLiteral("version"), 1}, {QStringLiteral("profiles"), array}});
+	return saveOk_;
 }
 
 bool ReactionProfiles::find(const QString &id, ReactionProfile *out) const

@@ -34,9 +34,15 @@ constexpr int kRetryMs = 1000;                        // how often a missing aud
 std::mutex g_profilesLock;
 QList<model::ReactionProfile> g_profiles;
 
+// An empty id means the first profile: the properties list shows it selected, but OBS only saves a choice the user
+// makes, so a new source would otherwise stay blank until the profile was picked again.
 bool findProfile(const std::string &id, model::ReactionProfile *out)
 {
 	std::lock_guard<std::mutex> guard(g_profilesLock);
+	if (id.empty() && !g_profiles.isEmpty()) {
+		*out = g_profiles.first();
+		return true;
+	}
 	for (const auto &profile : g_profiles) {
 		if (profile.id.toStdString() == id) {
 			*out = profile;
@@ -197,7 +203,9 @@ struct ReactiveImage {
 	double shown = 0;     // eased level that drives the bounce and glow
 	double pulse = 0;     // previews: a fake voice
 	int retryMs = 0;
+	int staleMs = 0; // time since the listener was last checked
 	state::ReactionState lastState = state::ReactionState::Idle;
+	int lastSlot = 0;
 
 	gs_effect_t *effect = nullptr;
 	fiji::obs::ObsAudioLevels levels;
@@ -237,21 +245,37 @@ const char *getName(void *)
 	return obs_module_text("ReactiveImage");
 }
 
-// Runs on the UI thread (create, settings changes, refreshReactiveImages).
+constexpr uint32_t kNoProfileSize = 256; // a source with no profile keeps a size so it can still be selected
+
+// Runs on the graphics thread (OBS defers a video source's update there), and on the UI thread from create().
 void update(void *data, obs_data_t *settings)
 {
 	auto *s = static_cast<ReactiveImage *>(data);
-	const std::string id = obs_data_get_string(settings, "profile");
+	std::string id = obs_data_get_string(settings, "profile");
 
 	model::ReactionProfile profile;
 	const bool found = findProfile(id, &profile);
+	if (found && id != profile.id.toStdString()) {
+		id = profile.id.toStdString(); // an empty id became the first profile: keep that choice
+		obs_data_set_string(settings, "profile", id.c_str());
+	}
 
-	// load the pictures outside the lock (decoding a .gif can take a while)
+	// Pictures whose file did not change stay loaded (saving another profile must not reload and restart them).
+	bool reuse[3] = {false, false, false};
 	Picture fresh[3];
 	if (found) {
+		{
+			std::lock_guard<std::mutex> guard(s->lock);
+			for (int i = 0; i < 3; ++i) {
+				const auto path = poseOf(profile, i).image.toStdString();
+				reuse[i] = s->hasProfile && s->pictures[i].path == path && (path.empty() || s->pictures[i].ready);
+			}
+		}
+		// load the rest outside the lock (decoding a .gif can take a while)
 		for (int i = 0; i < 3; ++i) {
-			const auto path = poseOf(profile, i).image.toStdString();
-			fresh[i].load(path);
+			if (!reuse[i]) {
+				fresh[i].load(poseOf(profile, i).image.toStdString());
+			}
 		}
 	}
 
@@ -265,8 +289,10 @@ void update(void *data, obs_data_t *settings)
 			s->profile = profile;
 			s->machine.setTuning(tuningOf(profile));
 			for (int i = 0; i < 3; ++i) {
-				std::swap(old[i], s->pictures[i]);
-				s->pictures[i] = std::move(fresh[i]);
+				if (!reuse[i]) {
+					std::swap(old[i], s->pictures[i]);
+					s->pictures[i] = std::move(fresh[i]);
+				}
 			}
 			uint32_t w = 1, h = 1;
 			for (int i = 0; i < 3; ++i) {
@@ -282,6 +308,16 @@ void update(void *data, obs_data_t *settings)
 				s->db.store(-100.0, std::memory_order_relaxed); // the old level must not stick
 				s->retryMs = kRetryMs;
 			}
+		} else {
+			// the profile is gone (deleted): let go of everything it held
+			for (int i = 0; i < 3; ++i) {
+				std::swap(old[i], s->pictures[i]);
+			}
+			stale = std::move(s->subscription);
+			s->subscribedTo.clear();
+			s->db.store(-100.0, std::memory_order_relaxed);
+			s->width = kNoProfileSize;
+			s->height = kNoProfileSize;
 		}
 	}
 	stale.reset();
@@ -337,9 +373,25 @@ void videoTick(void *data, float seconds)
 {
 	auto *s = static_cast<ReactiveImage *>(data);
 	const int dtMs = std::max(1, static_cast<int>(std::lround(seconds * 1000.0f)));
+	std::unique_ptr<fiji::obs::AudioLevelSubscription> dropped; // destroyed after the lock is released
 	std::unique_lock<std::mutex> guard(s->lock);
 	if (!s->hasProfile) {
 		return;
+	}
+
+	// A listener whose source was removed, renamed or re-created listens to nothing: check once a second, drop it
+	// and listen again, and forget the last level so the avatar does not stay stuck on it.
+	if (s->subscription) {
+		s->staleMs += dtMs;
+		if (s->staleMs >= kRetryMs) {
+			s->staleMs = 0;
+			if (s->subscription->stale()) {
+				dropped = std::move(s->subscription);
+				s->subscribedTo.clear();
+				s->db.store(-100.0, std::memory_order_relaxed);
+				s->retryMs = kRetryMs; // look again on this very tick
+			}
+		}
 	}
 
 	// a missing audio source (not loaded yet, renamed) is looked for again every second
@@ -371,8 +423,11 @@ void videoTick(void *data, float seconds)
 	const int slot = slotFor(*s, current);
 	if (current != s->lastState) {
 		s->lastState = current;
-		s->pictures[slot].restart();
+		if (slot != s->lastSlot) {
+			s->pictures[slot].restart(); // talking and loud sharing one picture must not restart its gif
+		}
 	}
+	s->lastSlot = slot;
 	s->pictures[slot].tick(static_cast<uint64_t>(seconds * 1.0e9f), poseOf(s->profile, slot).loop);
 
 	const double target = current == state::ReactionState::Idle ? 0.0 : level;

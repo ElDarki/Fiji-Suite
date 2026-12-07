@@ -11,6 +11,7 @@
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
@@ -143,6 +144,11 @@ ReactionDock::ReactionDock(model::ReactionProfiles &profiles, controller::Comman
 	form->addWidget(tryBox);
 	form->addStretch(1);
 
+	status_ = new QLabel;
+	status_->setObjectName(QStringLiteral("reactionStatus"));
+	status_->setWordWrap(true);
+	status_->hide();
+	outer->addWidget(status_);
 	auto save = new QPushButton(texts_("ReactiveDock.Save"));
 	outer->addWidget(save);
 
@@ -158,9 +164,13 @@ ReactionDock::ReactionDock(model::ReactionProfiles &profiles, controller::Comman
 						      QJsonObject{{QStringLiteral("profile"), fresh.toJson()}},
 						      controller::CommandSource::Ui,
 						      {}});
-		if (result.ok) {
-			rebuildList(result.result.value(QStringLiteral("profile")).toObject().value(QStringLiteral("id")).toString());
+		// a profile whose file could not be written still exists until OBS closes: select it either way
+		const QString created =
+			result.result.value(QStringLiteral("profile")).toObject().value(QStringLiteral("id")).toString();
+		if (!created.isEmpty()) {
+			rebuildList(created);
 		}
+		report(result);
 	});
 	connect(list_, &QComboBox::activated, this, [this](int index) { showProfile(list_->itemData(index).toString()); });
 	connect(&profiles_, &model::ReactionProfiles::profilesChanged, this, [this] { rebuildList(currentId_); });
@@ -168,8 +178,15 @@ ReactionDock::ReactionDock(model::ReactionProfiles &profiles, controller::Comman
 	rebuildList(QString());
 }
 
+void ReactionDock::hideEvent(QHideEvent *event)
+{
+	preview(QString()); // hand every avatar of the profile back to the voice
+	QFrame::hideEvent(event);
+}
+
 void ReactionDock::exiting()
 {
+	preview(QString());
 	exiting_ = true;
 	profiles_.disconnect(this);
 	setEnabled(false);
@@ -233,6 +250,9 @@ void ReactionDock::showProfile(const QString &id)
 		currentId_.clear();
 		setEditable(false);
 		return;
+	}
+	if (currentId_ != id) {
+		preview(QString()); // leaving a profile: its pinned preview ends
 	}
 	currentId_ = id;
 	const int index = list_->findData(id);
@@ -306,13 +326,26 @@ model::ReactionProfile ReactionDock::collect() const
 	return p;
 }
 
+void ReactionDock::report(const controller::CommandResult &result)
+{
+	if (result.ok) {
+		status_->clear();
+		status_->hide();
+		return;
+	}
+	// OBS_ERROR is a save the disk refused; anything else is the controller's own message
+	status_->setText(result.code == QLatin1String("OBS_ERROR") ? texts_("ReactiveDock.SaveFailed") : result.message);
+	status_->show();
+}
+
 void ReactionDock::saveCurrent()
 {
 	if (exiting_ || currentId_.isEmpty()) {
 		return;
 	}
-	dispatcher_.call({QStringLiteral("reaction.save"), QJsonObject{{QStringLiteral("profile"), collect().toJson()}},
-			  controller::CommandSource::Ui, {}});
+	report(dispatcher_.call({QStringLiteral("reaction.save"),
+				 QJsonObject{{QStringLiteral("profile"), collect().toJson()}}, controller::CommandSource::Ui,
+				 {}}));
 }
 
 void ReactionDock::deleteCurrent()
@@ -320,8 +353,8 @@ void ReactionDock::deleteCurrent()
 	if (exiting_ || currentId_.isEmpty()) {
 		return;
 	}
-	dispatcher_.call({QStringLiteral("reaction.delete"), QJsonObject{{QStringLiteral("id"), currentId_}},
-			  controller::CommandSource::Ui, {}});
+	report(dispatcher_.call({QStringLiteral("reaction.delete"), QJsonObject{{QStringLiteral("id"), currentId_}},
+				 controller::CommandSource::Ui, {}}));
 }
 
 void ReactionDock::preview(const QString &state)

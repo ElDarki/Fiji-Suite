@@ -17,7 +17,7 @@ namespace fiji::state {
 enum class ReactionState { Idle, Talking, Loud };
 
 struct ReactionTuning {
-	double talk = 0.08;
+	double talk = 0.2;
 	double loud = 0.5;
 	double hysteresis = 0.02;
 	int holdMs = 250;

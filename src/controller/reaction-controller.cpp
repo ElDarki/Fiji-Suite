@@ -8,6 +8,8 @@ namespace fiji::controller {
 
 namespace {
 
+const char *kNotWritten = "could not write the reactions file; the change lasts until OBS closes";
+
 CommandResult failure(const QString &code, const QString &message)
 {
 	CommandResult result;
@@ -48,6 +50,11 @@ CommandResult ReactionController::handle(const Command &command)
 		}
 		const auto saved = profiles_.save(model::ReactionProfile::fromJson(object));
 		result.result.insert(QStringLiteral("profile"), saved.toJson());
+		if (!profiles_.lastSaveOk()) {
+			result.ok = false;
+			result.code = QStringLiteral("OBS_ERROR");
+			result.message = QString::fromLatin1(kNotWritten);
+		}
 		return result;
 	}
 	if (command.action == QLatin1String("reaction.delete")) {
@@ -56,6 +63,11 @@ CommandResult ReactionController::handle(const Command &command)
 			return failure(QStringLiteral("NOT_FOUND"), QStringLiteral("no such reaction profile"));
 		}
 		emit previewChanged(id, -1);
+		if (!profiles_.lastSaveOk()) {
+			result.ok = false;
+			result.code = QStringLiteral("OBS_ERROR");
+			result.message = QString::fromLatin1(kNotWritten);
+		}
 		return result;
 	}
 	if (command.action == QLatin1String("reaction.preview")) {

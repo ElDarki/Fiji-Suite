@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <string>
 
 namespace fiji::obs {
 
@@ -11,8 +12,8 @@ namespace {
 
 class VolmeterSubscription final : public AudioLevelSubscription {
 public:
-	VolmeterSubscription(obs_source_t *source, std::function<void(double)> onLevel)
-		: source_(source), onLevel_(std::move(onLevel))
+	VolmeterSubscription(obs_source_t *source, std::string name, std::function<void(double)> onLevel)
+		: source_(source), name_(std::move(name)), onLevel_(std::move(onLevel))
 	{
 		meter_ = obs_volmeter_create(OBS_FADER_LOG);
 		obs_volmeter_attach_source(meter_, source_);
@@ -30,6 +31,17 @@ public:
 		obs_source_release(source_);
 	}
 
+	bool stale() const override
+	{
+		if (obs_source_removed(source_)) {
+			return true;
+		}
+		obs_source_t *current = obs_get_source_by_name(name_.c_str()); // null when nothing has that name
+		const bool same = current == source_;
+		obs_source_release(current);
+		return !same;
+	}
+
 private:
 	static void updated(void *param, const float magnitude[MAX_AUDIO_CHANNELS], const float[MAX_AUDIO_CHANNELS],
 			    const float[MAX_AUDIO_CHANNELS])
@@ -45,6 +57,7 @@ private:
 	}
 
 	obs_source_t *source_;
+	std::string name_;
 	obs_volmeter_t *meter_ = nullptr;
 	std::function<void(double)> onLevel_;
 };
@@ -69,7 +82,7 @@ std::unique_ptr<AudioLevelSubscription> ObsAudioLevels::listen(const std::string
 	if (!source) {
 		return nullptr;
 	}
-	return std::make_unique<VolmeterSubscription>(source, std::move(onLevel));
+	return std::make_unique<VolmeterSubscription>(source, name, std::move(onLevel));
 }
 
 QStringList ObsAudioLevels::audioSourceNames()
