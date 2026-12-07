@@ -1,6 +1,6 @@
 #include "reactive-image-source.hpp"
 
-#include "../model/reaction-profile.hpp"
+#include "../model/reaction-settings.hpp"
 #include "../obs/obs-audio-level.hpp"
 #include "../state/reaction-state.hpp"
 
@@ -18,7 +18,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include <unordered_map>
+#include <unordered_set>
 
 namespace fiji::app {
 
@@ -26,41 +26,9 @@ namespace {
 
 constexpr const char *kSourceId = "fiji_reactive_image";
 constexpr qint64 kMaxImageBytes = 64LL * 1024 * 1024; // a bigger file is refused, a .gif this size would eat the RAM
-constexpr int kRetryMs = 1000;                        // how often a missing audio source is looked for again
-
-// ---- the profiles and previews the sources read -----------------------------------------------------------
-// A copy of the profiles, written on the UI thread and read under the lock by any thread: OBS runs a video source's
-// update() on the graphics thread, so the sources must not touch the model itself.
-std::mutex g_profilesLock;
-QList<model::ReactionProfile> g_profiles;
-
-// An empty id means the first profile: the properties list shows it selected, but OBS only saves a choice the user
-// makes, so a new source would otherwise stay blank until the profile was picked again.
-bool findProfile(const std::string &id, model::ReactionProfile *out)
-{
-	std::lock_guard<std::mutex> guard(g_profilesLock);
-	if (id.empty() && !g_profiles.isEmpty()) {
-		*out = g_profiles.first();
-		return true;
-	}
-	for (const auto &profile : g_profiles) {
-		if (profile.id.toStdString() == id) {
-			*out = profile;
-			return true;
-		}
-	}
-	return false;
-}
-
-std::mutex g_previewLock;
-std::unordered_map<std::string, int> g_preview; // profile id -> pinned state
-
-int previewFor(const std::string &id)
-{
-	std::lock_guard<std::mutex> guard(g_previewLock);
-	const auto found = g_preview.find(id);
-	return found == g_preview.end() ? -1 : found->second;
-}
+constexpr int kRetryMs = 1000;                        // how often the audio source is looked for / checked again
+constexpr int kPreviewMs = 10000;                     // a "try it" button lets go by itself after this long
+constexpr uint32_t kNoPictureSize = 256;              // a source with no picture yet keeps a size so it can be selected
 
 // ---- one picture: libobs's gs_image_file_ex (OBS 33) ---------------------------------------------------------
 // The libobs image struct lives on the heap so moving a Picture never moves it.
@@ -186,22 +154,21 @@ technique Draw
 struct ReactiveImage {
 	obs_source_t *source = nullptr;
 
-	std::mutex lock; // the profile, pictures and subscription; never taken by the audio callback
-	std::string profileId;
-	model::ReactionProfile profile;
-	bool hasProfile = false;
+	std::mutex lock; // the settings, pictures and subscription; never taken by the audio callback
+	model::ReactionSettings settings;
 	Picture pictures[3]; // idle, talking, loud
 	std::unique_ptr<fiji::obs::AudioLevelSubscription> subscription;
 	std::string subscribedTo;
-	bool reloadPending = false;
-	std::atomic<uint32_t> width{0};
-	std::atomic<uint32_t> height{0};
+	std::atomic<uint32_t> width{kNoPictureSize};
+	std::atomic<uint32_t> height{kNoPictureSize};
 
 	std::atomic<double> db{-100.0}; // written by the audio thread
+	std::atomic<int> previewState{-1}; // a "try it" button: 0 idle, 1 talking, 2 loud, -1 the voice
+	std::atomic<int> previewMsLeft{0};
 
 	state::ReactionStateMachine machine;
-	double shown = 0;     // eased level that drives the bounce and glow
-	double pulse = 0;     // previews: a fake voice
+	double shown = 0; // eased 0..1 level that drives the bounce and glow
+	double pulse = 0; // previews: a pretend voice
 	int retryMs = 0;
 	int staleMs = 0; // time since the listener was last checked
 	state::ReactionState lastState = state::ReactionState::Idle;
@@ -211,20 +178,93 @@ struct ReactiveImage {
 	fiji::obs::ObsAudioLevels levels;
 };
 
-state::ReactionTuning tuningOf(const model::ReactionProfile &p)
+// The sources alive right now: the properties window's buttons carry a raw pointer and must not touch a freed source.
+std::mutex g_aliveLock;
+std::unordered_set<ReactiveImage *> g_alive;
+
+const char *kSlots[3] = {"idle", "talking", "loud"};
+
+std::string key(const char *slot, const char *field)
+{
+	return std::string(slot) + "_" + field;
+}
+
+model::ReactionPose readPose(obs_data_t *d, const char *slot)
+{
+	model::ReactionPose pose;
+	pose.image = QString::fromUtf8(obs_data_get_string(d, key(slot, "image").c_str()));
+	pose.x = static_cast<double>(obs_data_get_int(d, key(slot, "x").c_str()));
+	pose.y = static_cast<double>(obs_data_get_int(d, key(slot, "y").c_str()));
+	pose.scale = obs_data_get_double(d, key(slot, "scale").c_str());
+	pose.loop = obs_data_get_bool(d, key(slot, "loop").c_str());
+	return pose;
+}
+
+model::ReactionSettings readSettings(obs_data_t *d)
+{
+	model::ReactionSettings r;
+	r.audioSource = QString::fromUtf8(obs_data_get_string(d, "audio_source"));
+	r.useLoud = obs_data_get_bool(d, "use_loud");
+	r.idle = readPose(d, "idle");
+	r.talking = readPose(d, "talking");
+	r.loud = readPose(d, "loud");
+	r.bounce.enabled = obs_data_get_bool(d, "bounce_enabled");
+	r.bounce.strength = obs_data_get_double(d, "bounce_strength");
+	r.bounce.maxHeight = static_cast<double>(obs_data_get_int(d, "bounce_height"));
+	r.bounce.smoothing = obs_data_get_double(d, "bounce_smoothing");
+	r.glow.enabled = obs_data_get_bool(d, "glow_enabled");
+	r.glow.strength = obs_data_get_double(d, "glow_strength");
+	const long long rgba = obs_data_get_int(d, "glow_color"); // OBS colours are 0xAABBGGRR
+	r.glow.color = QColor(static_cast<int>(rgba & 0xff), static_cast<int>((rgba >> 8) & 0xff),
+			      static_cast<int>((rgba >> 16) & 0xff))
+			       .name();
+	r.thresholds.talkDb = obs_data_get_double(d, "talk_db");
+	r.thresholds.loudDb = obs_data_get_double(d, "loud_db");
+	r.thresholds.hysteresisDb = obs_data_get_double(d, "hysteresis_db");
+	r.thresholds.holdMs = static_cast<int>(obs_data_get_int(d, "hold_ms"));
+	r.sanitize();
+	return r;
+}
+
+void getDefaults(obs_data_t *d)
+{
+	const model::ReactionSettings fresh;
+	obs_data_set_default_string(d, "audio_source", "");
+	obs_data_set_default_bool(d, "use_loud", fresh.useLoud);
+	for (const char *slot : kSlots) {
+		obs_data_set_default_string(d, key(slot, "image").c_str(), "");
+		obs_data_set_default_int(d, key(slot, "x").c_str(), 0);
+		obs_data_set_default_int(d, key(slot, "y").c_str(), 0);
+		obs_data_set_default_double(d, key(slot, "scale").c_str(), 1.0);
+		obs_data_set_default_bool(d, key(slot, "loop").c_str(), true);
+	}
+	obs_data_set_default_bool(d, "bounce_enabled", fresh.bounce.enabled);
+	obs_data_set_default_double(d, "bounce_strength", fresh.bounce.strength);
+	obs_data_set_default_int(d, "bounce_height", static_cast<long long>(fresh.bounce.maxHeight));
+	obs_data_set_default_double(d, "bounce_smoothing", fresh.bounce.smoothing);
+	obs_data_set_default_bool(d, "glow_enabled", fresh.glow.enabled);
+	obs_data_set_default_double(d, "glow_strength", fresh.glow.strength);
+	obs_data_set_default_int(d, "glow_color", 0xFFFFFFFFLL);
+	obs_data_set_default_double(d, "talk_db", fresh.thresholds.talkDb);
+	obs_data_set_default_double(d, "loud_db", fresh.thresholds.loudDb);
+	obs_data_set_default_double(d, "hysteresis_db", fresh.thresholds.hysteresisDb);
+	obs_data_set_default_int(d, "hold_ms", fresh.thresholds.holdMs);
+}
+
+state::ReactionTuning tuningOf(const model::ReactionSettings &r)
 {
 	state::ReactionTuning t;
-	t.talk = p.thresholds.talk;
-	t.loud = p.thresholds.loud;
-	t.hysteresis = p.thresholds.hysteresis;
-	t.holdMs = p.thresholds.holdMs;
-	t.useLoud = p.useLoud;
+	t.talkDb = r.thresholds.talkDb;
+	t.loudDb = r.thresholds.loudDb;
+	t.hysteresisDb = r.thresholds.hysteresisDb;
+	t.holdMs = r.thresholds.holdMs;
+	t.useLoud = r.useLoud;
 	return t;
 }
 
-const model::ReactionPose &poseOf(const model::ReactionProfile &p, int index)
+const model::ReactionPose &poseOf(const model::ReactionSettings &r, int index)
 {
-	return index == 0 ? p.idle : (index == 1 ? p.talking : p.loud);
+	return index == 0 ? r.idle : (index == 1 ? r.talking : r.loud);
 }
 
 // Which picture a state shows: "loud" falls back to "talking", and an empty slot falls back to idle.
@@ -245,37 +285,27 @@ const char *getName(void *)
 	return obs_module_text("ReactiveImage");
 }
 
-constexpr uint32_t kNoProfileSize = 256; // a source with no profile keeps a size so it can still be selected
-
-// Runs on the graphics thread (OBS defers a video source's update there), and on the UI thread from create().
-void update(void *data, obs_data_t *settings)
+// OBS runs a video source's update on the graphics thread (deferred into video_tick); create() calls it directly on
+// the UI thread. Nothing here may assume which one it is.
+void update(void *data, obs_data_t *settingsData)
 {
 	auto *s = static_cast<ReactiveImage *>(data);
-	std::string id = obs_data_get_string(settings, "profile");
+	const model::ReactionSettings next = readSettings(settingsData);
 
-	model::ReactionProfile profile;
-	const bool found = findProfile(id, &profile);
-	if (found && id != profile.id.toStdString()) {
-		id = profile.id.toStdString(); // an empty id became the first profile: keep that choice
-		obs_data_set_string(settings, "profile", id.c_str());
-	}
-
-	// Pictures whose file did not change stay loaded (saving another profile must not reload and restart them).
+	// Pictures whose file did not change stay loaded (changing the bounce must not reload and restart a gif).
 	bool reuse[3] = {false, false, false};
 	Picture fresh[3];
-	if (found) {
-		{
-			std::lock_guard<std::mutex> guard(s->lock);
-			for (int i = 0; i < 3; ++i) {
-				const auto path = poseOf(profile, i).image.toStdString();
-				reuse[i] = s->hasProfile && s->pictures[i].path == path && (path.empty() || s->pictures[i].ready);
-			}
-		}
-		// load the rest outside the lock (decoding a .gif can take a while)
+	{
+		std::lock_guard<std::mutex> guard(s->lock);
 		for (int i = 0; i < 3; ++i) {
-			if (!reuse[i]) {
-				fresh[i].load(poseOf(profile, i).image.toStdString());
-			}
+			const auto path = poseOf(next, i).image.toStdString();
+			reuse[i] = s->pictures[i].path == path && (path.empty() || s->pictures[i].ready);
+		}
+	}
+	// load the rest outside the lock (decoding a .gif can take a while)
+	for (int i = 0; i < 3; ++i) {
+		if (!reuse[i]) {
+			fresh[i].load(poseOf(next, i).image.toStdString());
 		}
 	}
 
@@ -283,41 +313,32 @@ void update(void *data, obs_data_t *settings)
 	Picture old[3];
 	{
 		std::lock_guard<std::mutex> guard(s->lock);
-		s->profileId = id;
-		s->hasProfile = found;
-		if (found) {
-			s->profile = profile;
-			s->machine.setTuning(tuningOf(profile));
-			for (int i = 0; i < 3; ++i) {
-				if (!reuse[i]) {
-					std::swap(old[i], s->pictures[i]);
-					s->pictures[i] = std::move(fresh[i]);
-				}
-			}
-			uint32_t w = 1, h = 1;
-			for (int i = 0; i < 3; ++i) {
-				const auto &pose = poseOf(profile, i);
-				w = std::max<uint32_t>(w, static_cast<uint32_t>(s->pictures[i].width() * pose.scale));
-				h = std::max<uint32_t>(h, static_cast<uint32_t>(s->pictures[i].height() * pose.scale));
-			}
-			s->width = w;
-			s->height = h + static_cast<uint32_t>(profile.bounce.enabled ? profile.bounce.maxHeight * profile.bounce.strength : 0);
-			if (s->subscribedTo != profile.audioSource.toStdString()) {
-				stale = std::move(s->subscription); // listens to something else now
-				s->subscribedTo.clear();
-				s->db.store(-100.0, std::memory_order_relaxed); // the old level must not stick
-				s->retryMs = kRetryMs;
-			}
-		} else {
-			// the profile is gone (deleted): let go of everything it held
-			for (int i = 0; i < 3; ++i) {
+		s->settings = next;
+		s->machine.setTuning(tuningOf(next));
+		for (int i = 0; i < 3; ++i) {
+			if (!reuse[i]) {
 				std::swap(old[i], s->pictures[i]);
+				s->pictures[i] = std::move(fresh[i]);
+			} else if (poseOf(next, i).loop) {
+				s->pictures[i].done = false; // Loop switched back on: a gif that had stopped plays again
 			}
-			stale = std::move(s->subscription);
+		}
+		uint32_t w = 1, h = 1;
+		for (int i = 0; i < 3; ++i) {
+			const auto &pose = poseOf(next, i);
+			w = std::max<uint32_t>(w, static_cast<uint32_t>(s->pictures[i].width() * pose.scale));
+			h = std::max<uint32_t>(h, static_cast<uint32_t>(s->pictures[i].height() * pose.scale));
+		}
+		if (w == 1 && h == 1) {
+			w = h = kNoPictureSize; // nothing loaded yet
+		}
+		s->width = w;
+		s->height = h + static_cast<uint32_t>(next.bounce.enabled ? next.bounce.maxHeight * next.bounce.strength : 0);
+		if (s->subscribedTo != next.audioSource.toStdString()) {
+			stale = std::move(s->subscription); // listens to something else now
 			s->subscribedTo.clear();
-			s->db.store(-100.0, std::memory_order_relaxed);
-			s->width = kNoProfileSize;
-			s->height = kNoProfileSize;
+			s->db.store(-100.0, std::memory_order_relaxed); // the old level must not stick
+			s->retryMs = kRetryMs;
 		}
 	}
 	stale.reset();
@@ -326,17 +347,26 @@ void update(void *data, obs_data_t *settings)
 	}
 }
 
-void *create(obs_data_t *settings, obs_source_t *source)
+void *create(obs_data_t *settingsData, obs_source_t *source)
 {
 	auto *s = new ReactiveImage;
 	s->source = source;
-	update(s, settings);
+	update(s, settingsData);
+	{
+		std::lock_guard<std::mutex> guard(g_aliveLock);
+		g_alive.insert(s);
+	}
 	return s;
 }
 
 void destroy(void *data)
 {
 	auto *s = static_cast<ReactiveImage *>(data);
+	{
+		// no button of an open properties window may reach this source any more
+		std::lock_guard<std::mutex> guard(g_aliveLock);
+		g_alive.erase(s);
+	}
 	// The volmeter first: its callback (OBS's audio thread) writes into this object, so it must be gone before
 	// anything else is freed.
 	{
@@ -375,9 +405,6 @@ void videoTick(void *data, float seconds)
 	const int dtMs = std::max(1, static_cast<int>(std::lround(seconds * 1000.0f)));
 	std::unique_ptr<fiji::obs::AudioLevelSubscription> dropped; // destroyed after the lock is released
 	std::unique_lock<std::mutex> guard(s->lock);
-	if (!s->hasProfile) {
-		return;
-	}
 
 	// A listener whose source was removed, renamed or re-created listens to nothing: check once a second, drop it
 	// and listen again, and forget the last level so the avatar does not stay stuck on it.
@@ -395,11 +422,11 @@ void videoTick(void *data, float seconds)
 	}
 
 	// a missing audio source (not loaded yet, renamed) is looked for again every second
-	if (!s->subscription && !s->profile.audioSource.isEmpty()) {
+	if (!s->subscription && !s->settings.audioSource.isEmpty()) {
 		s->retryMs += dtMs;
 		if (s->retryMs >= kRetryMs) {
 			s->retryMs = 0;
-			const auto name = s->profile.audioSource.toStdString();
+			const auto name = s->settings.audioSource.toStdString();
 			s->subscription = s->levels.listen(name, [s](double db) { s->db.store(db, std::memory_order_relaxed); });
 			if (s->subscription) {
 				s->subscribedTo = name;
@@ -407,17 +434,29 @@ void videoTick(void *data, float seconds)
 		}
 	}
 
-	const int pinned = previewFor(s->profileId);
-	double level = model::levelFromDb(s->db.load(std::memory_order_relaxed));
+	// a "try it" button pins a state for a few seconds, so it can never stay stuck on stream
+	int pinned = s->previewState.load();
+	if (pinned >= 0) {
+		if (s->previewMsLeft.fetch_sub(dtMs) - dtMs <= 0) {
+			s->previewState = -1;
+			pinned = -1;
+		}
+	}
+
+	const auto &th = s->settings.thresholds;
+	double db = s->db.load(std::memory_order_relaxed);
 	if (pinned >= 0) {
 		s->machine.force(static_cast<state::ReactionState>(pinned));
 		s->pulse += seconds * 6.0;
 		const double wave = 0.5 + 0.5 * std::sin(s->pulse);
-		level = pinned == 0 ? 0.0 : (pinned == 1 ? 0.2 + 0.3 * wave : 0.6 + 0.4 * wave);
+		const double top = s->settings.useLoud ? th.loudDb : 0.0;
+		db = pinned == 0 ? -100.0
+				 : (pinned == 1 ? th.talkDb + (top - th.talkDb) * (0.3 + 0.3 * wave)
+						: th.loudDb + (0.0 - th.loudDb) * (0.3 + 0.6 * wave));
 	} else if (s->machine.forced()) {
 		s->machine.release();
 	}
-	s->machine.tick(level, dtMs);
+	s->machine.tick(db, dtMs);
 
 	const auto current = s->machine.state();
 	const int slot = slotFor(*s, current);
@@ -428,10 +467,11 @@ void videoTick(void *data, float seconds)
 		}
 	}
 	s->lastSlot = slot;
-	s->pictures[slot].tick(static_cast<uint64_t>(seconds * 1.0e9f), poseOf(s->profile, slot).loop);
+	s->pictures[slot].tick(static_cast<uint64_t>(seconds * 1.0e9f), poseOf(s->settings, slot).loop);
 
-	const double target = current == state::ReactionState::Idle ? 0.0 : level;
-	s->shown = model::easeToward(s->shown, target, dtMs, s->profile.bounce.smoothing);
+	const double target =
+		current == state::ReactionState::Idle ? 0.0 : model::levelFromDb(db, th.talkDb);
+	s->shown = model::easeToward(s->shown, target, dtMs, s->settings.bounce.smoothing);
 }
 
 // Graphics thread.
@@ -439,9 +479,6 @@ void videoRender(void *data, gs_effect_t *)
 {
 	auto *s = static_cast<ReactiveImage *>(data);
 	std::lock_guard<std::mutex> guard(s->lock);
-	if (!s->hasProfile) {
-		return;
-	}
 	const int slot = slotFor(*s, s->machine.state());
 	Picture &picture = s->pictures[slot];
 	gs_texture_t *texture = picture.texture();
@@ -458,10 +495,10 @@ void videoRender(void *data, gs_effect_t *)
 	}
 	gs_effect_t *effect = s->effect ? s->effect : obs_get_base_effect(OBS_EFFECT_DEFAULT);
 
-	const auto &pose = poseOf(s->profile, slot);
+	const auto &pose = poseOf(s->settings, slot);
 	const float w = static_cast<float>(picture.width() * pose.scale);
 	const float h = static_cast<float>(picture.height() * pose.scale);
-	const float lift = static_cast<float>(model::bounceHeight(s->shown, s->profile.bounce));
+	const float lift = static_cast<float>(model::bounceHeight(s->shown, s->settings.bounce));
 	// centred across the source, resting on its bottom edge, rising with the voice
 	const float x = (static_cast<float>(s->width.load()) - w) / 2.0f + static_cast<float>(pose.x);
 	const float y = static_cast<float>(s->height.load()) - h - lift + static_cast<float>(pose.y);
@@ -469,13 +506,13 @@ void videoRender(void *data, gs_effect_t *)
 	gs_eparam_t *image = gs_effect_get_param_by_name(effect, "image");
 	gs_effect_set_texture(image, texture);
 	if (s->effect) {
-		const QColor color(s->profile.glow.color);
+		const QColor color(s->settings.glow.color);
 		vec4 tint;
 		vec4_set(&tint, color.isValid() ? color.redF() : 1.0f, color.isValid() ? color.greenF() : 1.0f,
 			 color.isValid() ? color.blueF() : 1.0f, 1.0f);
 		gs_effect_set_vec4(gs_effect_get_param_by_name(effect, "tint"), &tint);
 		gs_effect_set_float(gs_effect_get_param_by_name(effect, "glow"),
-				    static_cast<float>(model::glowAmount(s->shown, s->profile.glow)));
+				    static_cast<float>(model::glowAmount(s->shown, s->settings.glow)));
 	}
 
 	const bool srgb = gs_framebuffer_srgb_enabled();
@@ -492,28 +529,88 @@ void videoRender(void *data, gs_effect_t *)
 	gs_enable_framebuffer_srgb(srgb);
 }
 
-obs_properties_t *getProperties(void *)
+// ---- the properties window ---------------------------------------------------------------------------------------
+template<int State> bool tryState(obs_properties_t *, obs_property_t *, void *data)
+{
+	std::lock_guard<std::mutex> guard(g_aliveLock);
+	auto *s = static_cast<ReactiveImage *>(data);
+	if (g_alive.count(s)) {
+		s->previewState = State;
+		s->previewMsLeft = State < 0 ? 0 : kPreviewMs;
+	}
+	return false; // nothing in the window changes
+}
+
+obs_property_t *addNumber(obs_properties_t *group, const char *name, const char *text, double low, double high,
+			  double step, const char *suffix)
+{
+	obs_property_t *p = obs_properties_add_float_slider(group, name, obs_module_text(text), low, high, step);
+	if (suffix) {
+		obs_property_float_set_suffix(p, suffix);
+	}
+	return p;
+}
+
+obs_properties_t *getProperties(void *data)
 {
 	obs_properties_t *props = obs_properties_create();
-	obs_property_t *list = obs_properties_add_list(props, "profile", obs_module_text("ReactiveImage.Profile"),
-						       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-	{
-		std::lock_guard<std::mutex> guard(g_profilesLock);
-		for (const auto &profile : g_profiles) {
-			obs_property_list_add_string(list, profile.name.toUtf8().constData(), profile.id.toUtf8().constData());
-		}
+
+	obs_property_t *list = obs_properties_add_list(props, "audio_source", obs_module_text("ReactiveImage.AudioSource"),
+						       OBS_COMBO_TYPE_EDITABLE, OBS_COMBO_FORMAT_STRING);
+	for (const auto &name : fiji::obs::ObsAudioLevels::audioSourceNames()) {
+		obs_property_list_add_string(list, name.toUtf8().constData(), name.toUtf8().constData());
 	}
+	obs_properties_add_bool(props, "use_loud", obs_module_text("ReactiveImage.UseLoud"));
+
+	const char *titles[3] = {"ReactiveImage.Idle", "ReactiveImage.Talking", "ReactiveImage.Loud"};
+	for (int i = 0; i < 3; ++i) {
+		const char *slot = kSlots[i];
+		obs_properties_t *g = obs_properties_create();
+		obs_properties_add_path(g, key(slot, "image").c_str(), obs_module_text("ReactiveImage.Image"), OBS_PATH_FILE,
+					obs_module_text("ReactiveImage.ImageFilter"), nullptr);
+		obs_property_int_set_suffix(
+			obs_properties_add_int(g, key(slot, "x").c_str(), obs_module_text("ReactiveImage.OffsetX"), -4000, 4000, 1),
+			" px");
+		obs_property_int_set_suffix(
+			obs_properties_add_int(g, key(slot, "y").c_str(), obs_module_text("ReactiveImage.OffsetY"), -4000, 4000, 1),
+			" px");
+		obs_properties_add_float(g, key(slot, "scale").c_str(), obs_module_text("ReactiveImage.Scale"), 0.05, 10.0, 0.05);
+		obs_properties_add_bool(g, key(slot, "loop").c_str(), obs_module_text("ReactiveImage.Loop"));
+		obs_properties_add_group(props, slot, obs_module_text(titles[i]), OBS_GROUP_NORMAL, g);
+	}
+
+	// a checkable group stores its tick under the group's name
+	obs_properties_t *bounce = obs_properties_create();
+	addNumber(bounce, "bounce_strength", "ReactiveImage.Strength", 0.0, 2.0, 0.05, nullptr);
+	obs_property_int_set_suffix(obs_properties_add_int_slider(bounce, "bounce_height",
+								  obs_module_text("ReactiveImage.MaxHeight"), 0, 1000, 1),
+				    " px");
+	addNumber(bounce, "bounce_smoothing", "ReactiveImage.Smoothing", 0.0, 1.0, 0.05, nullptr);
+	obs_properties_add_group(props, "bounce_enabled", obs_module_text("ReactiveImage.Bounce"), OBS_GROUP_CHECKABLE,
+				 bounce);
+
+	obs_properties_t *glow = obs_properties_create();
+	addNumber(glow, "glow_strength", "ReactiveImage.Strength", 0.0, 2.0, 0.05, nullptr);
+	obs_properties_add_color(glow, "glow_color", obs_module_text("ReactiveImage.Color"));
+	obs_properties_add_group(props, "glow_enabled", obs_module_text("ReactiveImage.Glow"), OBS_GROUP_CHECKABLE, glow);
+
+	obs_properties_t *levels = obs_properties_create();
+	addNumber(levels, "talk_db", "ReactiveImage.TalkLevel", -80.0, -1.0, 0.5, " dB");
+	addNumber(levels, "loud_db", "ReactiveImage.LoudLevel", -80.0, 0.0, 0.5, " dB");
+	addNumber(levels, "hysteresis_db", "ReactiveImage.Hysteresis", 0.0, 20.0, 0.5, " dB");
+	obs_property_int_set_suffix(
+		obs_properties_add_int_slider(levels, "hold_ms", obs_module_text("ReactiveImage.Hold"), 0, 2000, 10), " ms");
+	obs_properties_add_group(props, "levels", obs_module_text("ReactiveImage.Levels"), OBS_GROUP_NORMAL, levels);
+
+	obs_properties_add_button2(props, "try_idle", obs_module_text("ReactiveImage.TryIdle"), tryState<0>, data);
+	obs_properties_add_button2(props, "try_talking", obs_module_text("ReactiveImage.TryTalking"), tryState<1>, data);
+	obs_properties_add_button2(props, "try_loud", obs_module_text("ReactiveImage.TryLoud"), tryState<2>, data);
+	obs_properties_add_button2(props, "try_voice", obs_module_text("ReactiveImage.TryVoice"), tryState<-1>, data);
 	obs_properties_add_text(props, "hint", obs_module_text("ReactiveImage.Hint"), OBS_TEXT_INFO);
 	return props;
 }
 
 } // namespace
-
-void setReactionProfiles(const QList<model::ReactionProfile> &profiles)
-{
-	std::lock_guard<std::mutex> guard(g_profilesLock);
-	g_profiles = profiles;
-}
 
 void registerReactiveImage()
 {
@@ -526,39 +623,13 @@ void registerReactiveImage()
 	info.create = create;
 	info.destroy = destroy;
 	info.update = update;
+	info.get_defaults = getDefaults;
 	info.get_width = getWidth;
 	info.get_height = getHeight;
 	info.video_tick = videoTick;
 	info.video_render = videoRender;
 	info.get_properties = getProperties;
 	obs_register_source(&info);
-}
-
-namespace {
-bool refreshOne(void *, obs_source_t *source)
-{
-	if (std::strcmp(obs_source_get_unversioned_id(source), kSourceId) == 0) {
-		obs_data_t *settings = obs_source_get_settings(source);
-		obs_source_update(source, settings);
-		obs_data_release(settings);
-	}
-	return true;
-}
-} // namespace
-
-void refreshReactiveImages()
-{
-	obs_enum_sources(refreshOne, nullptr);
-}
-
-void setReactionPreview(const QString &profileId, int pinned)
-{
-	std::lock_guard<std::mutex> guard(g_previewLock);
-	if (pinned < 0) {
-		g_preview.erase(profileId.toStdString());
-	} else {
-		g_preview[profileId.toStdString()] = pinned;
-	}
 }
 
 } // namespace fiji::app

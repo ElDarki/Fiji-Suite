@@ -40,12 +40,12 @@ press from OBS, a browser or your phone.
 - Details: [docs/decks.md](docs/decks.md).
 
 **Reactive images**
-- A **Fiji Reactive Image** source: an avatar that listens to any OBS audio source (your mic, or any other) and
-  shows a picture or animated .gif for each voice state: idle, talking and, if you want it, loud.
-- It bounces with the level of your voice and can glow in a colour you pick. Each state has its own picture, X and
-  Y offset and scale; a .gif can loop or play once.
-- Set up profiles in the **Reactions** dock (levels, bounce, glow, "try it" buttons that pin the avatar to a state
-  without talking), then add the source and pick the profile. Several sources can share one profile.
+- A **Fiji Reactive Image** source (add it like any source): an avatar that listens to any OBS audio source (your mic,
+  or any other) and shows a picture or animated .gif for each voice state: idle, talking and, if you want it, loud.
+- Everything is in the source's **Properties**: a picture or .gif per state with its own X and Y offset and scale
+  (a .gif can loop or play once), a bounce that follows the level of your voice, a glow in a colour you pick, and
+  the voice levels in dB (where talking and loud start, the margin and hold time before it leaves a state).
+- **Try** buttons pin the avatar to a state for 10 seconds so you can check each picture without talking.
 
 **Other tools**
 - Copy and paste between sources on any canvas from the source's right-click menu: properties (between

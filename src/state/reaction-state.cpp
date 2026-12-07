@@ -1,5 +1,7 @@
 #include "reaction-state.hpp"
 
+#include <limits>
+
 namespace fiji::state {
 
 void ReactionPhase::enter(ReactionStateMachine &machine) const
@@ -18,8 +20,8 @@ public:
 	ReactionState next(const ReactionStateMachine &machine, double level) const override
 	{
 		const auto &t = machine.tuning();
-		if (level >= t.talk) {
-			return t.useLoud && level >= t.loud ? ReactionState::Loud : ReactionState::Talking;
+		if (level >= t.talkDb) {
+			return t.useLoud && level >= t.loudDb ? ReactionState::Loud : ReactionState::Talking;
 		}
 		return ReactionState::Idle;
 	}
@@ -31,10 +33,10 @@ public:
 	ReactionState next(const ReactionStateMachine &machine, double level) const override
 	{
 		const auto &t = machine.tuning();
-		if (t.useLoud && level >= t.loud) {
+		if (t.useLoud && level >= t.loudDb) {
 			return ReactionState::Loud;
 		}
-		if (level < t.talk - t.hysteresis && machine.quietMs() >= t.holdMs) {
+		if (level < t.talkDb - t.hysteresisDb && machine.quietMs() >= t.holdMs) {
 			return ReactionState::Idle;
 		}
 		return ReactionState::Talking;
@@ -50,7 +52,7 @@ public:
 		if (!t.useLoud) {
 			return ReactionState::Talking;
 		}
-		if (level < t.loud - t.hysteresis && machine.quietMs() >= t.holdMs) {
+		if (level < t.loudDb - t.hysteresisDb && machine.quietMs() >= t.holdMs) {
 			return ReactionState::Talking;
 		}
 		return ReactionState::Loud;
@@ -77,11 +79,11 @@ double exitLevel(const ReactionTuning &t, ReactionState state)
 {
 	switch (state) {
 	case ReactionState::Talking:
-		return t.talk - t.hysteresis;
+		return t.talkDb - t.hysteresisDb;
 	case ReactionState::Loud:
-		return t.loud - t.hysteresis;
+		return t.loudDb - t.hysteresisDb;
 	default:
-		return -1; // idle never leaves by going quiet
+		return -std::numeric_limits<double>::infinity(); // idle never leaves by going quiet
 	}
 }
 

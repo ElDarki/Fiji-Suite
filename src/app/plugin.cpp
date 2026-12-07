@@ -41,11 +41,7 @@
 #include "../controller/output-controller.hpp"
 #include "../controller/update-checker.hpp"
 #include "../model/deck-model.hpp"
-#include "../model/reaction-profile.hpp"
-#include "../controller/reaction-controller.hpp"
-#include "../obs/obs-audio-level.hpp"
 #include "reactive-image-source.hpp"
-#include "../view/reaction-dock.hpp"
 #include "../model/captures.hpp"
 #include "../model/live-scenes.hpp"
 #include "../model/filters.hpp"
@@ -268,7 +264,6 @@ struct StatsParts {
 };
 static StatsParts *stats = nullptr;
 static QPointer<fiji::view::StatsDock> stats_dock;
-static QPointer<fiji::view::ReactionDock> reactions_dock;
 
 static QString stats_mode_setting(const QString &mode)
 {
@@ -854,8 +849,6 @@ struct Core {
 	fiji::obs::ObsDeckSteps steps;
 	fiji::obs::ObsDeckHotkeys hotkeys;
 	fiji::controller::DeckController decks{deckModel, keys, toggles, steps, hotkeys};
-	fiji::model::ReactionProfiles reactionProfiles{store};
-	fiji::controller::ReactionController reactions{reactionProfiles};
 	fiji::bridge::BotLink bot{dispatcher, link, QStringLiteral(PROJECT_VERSION),
 				  [](const QString &line) { blog(LOG_INFO, "[Fiji Suite] %s", line.toUtf8().constData()); }};
 	fiji::obs::GitHubReleases releases{QStringLiteral("fiji-suite/" PROJECT_VERSION)};
@@ -869,15 +862,6 @@ struct Core {
 		dispatcher.registerHandler(&handler);
 		dispatcher.registerHandler(&decks);
 		dispatcher.registerHandler(&outputController);
-		dispatcher.registerHandler(&reactions);
-		reactionProfiles.load();
-		fiji::app::setReactionProfiles(reactionProfiles.profiles());
-		QObject::connect(&reactionProfiles, &fiji::model::ReactionProfiles::profilesChanged, [this] {
-			fiji::app::setReactionProfiles(reactionProfiles.profiles());
-			fiji::app::refreshReactiveImages();
-		});
-		QObject::connect(&reactions, &fiji::controller::ReactionController::previewChanged,
-				 [](const QString &id, int state) { fiji::app::setReactionPreview(id, state); });
 		fiji::bridge::BotLink::setInstance(&bot);
 		QObject::connect(&outputs, &fiji::state::OutputStates::stateChanged,
 				 [this](const QString &output, fiji::state::OutputStateId state, const QString &error) {
@@ -1078,9 +1062,6 @@ static void frontend_event(enum obs_frontend_event event, void *private_data)
 	} else if (event == OBS_FRONTEND_EVENT_PROFILE_CHANGING) {
 		save_current_profile_config(true);
 	} else if (event == OBS_FRONTEND_EVENT_EXIT || event == OBS_FRONTEND_EVENT_SCRIPTING_SHUTDOWN) {
-		if (reactions_dock) {
-			reactions_dock->exiting(); // before the core goes: the dock reads its profiles and dispatcher
-		}
 		stop_core(); // the bot link, and the decks: every key and sound stops, the hotkeys go
 		fiji::app::DeckServerHost::stop();
 		MultiviewDock::CloseWindows();
@@ -1340,6 +1321,7 @@ bool obs_module_load(void)
 	blog(LOG_INFO, "[Fiji Suite] loaded version %s", PROJECT_VERSION);
 
 	obs_register_source(&component_info);
+	fiji::app::registerReactiveImage();
 
 	// Her fonts, and the Fiji Sun / Fiji Moon themes copied where OBS looks for them.
 	themes_added = fiji::obs::installLook();
@@ -1512,12 +1494,6 @@ bool obs_module_load(void)
 	obs_frontend_add_dock_by_id("FijiSuiteTransitions", obs_module_text("FijiSuiteTransitions"),
 				    transitions_dock);
 	start_core(); // the decks register their hotkeys now, so OBS's settings show them
-	fiji::app::registerReactiveImage();
-	reactions_dock = new fiji::view::ReactionDock(
-		core->reactionProfiles, core->dispatcher,
-		[](const char *key) { return QString::fromUtf8(obs_module_text(key)); },
-		[] { return fiji::obs::ObsAudioLevels::audioSourceNames(); }, main_window);
-	obs_frontend_add_dock_by_id("FijiSuiteReactions", obs_module_text("FijiSuiteReactions"), reactions_dock);
 	fiji::view::setMainWindow(main_window);
 	fiji::view::setPictureFactory([](fiji::view::PictureKind kind, const QString &id, bool black, QWidget *parent) -> QWidget * {
 		return new fiji::app::ObsPicture(kind == fiji::view::PictureKind::Source, id, black, parent);
@@ -1653,8 +1629,6 @@ void obs_module_unload()
 	obs_frontend_remove_dock("FijiSuiteCapture");
 	delete captures;
 	captures = nullptr;
-	obs_frontend_remove_dock("FijiSuiteReactions");
-	reactions_dock = nullptr;
 	obs_frontend_remove_dock("FijiSuiteStats");
 	stats_dock = nullptr;
 	delete stats;

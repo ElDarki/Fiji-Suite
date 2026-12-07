@@ -48,9 +48,8 @@
 #include "../src/model/output-stats.hpp"
 #include "../src/controller/stats-controller.hpp"
 #include "../src/obs/stats-port.hpp"
-#include "../src/model/reaction-profile.hpp"
+#include "../src/model/reaction-settings.hpp"
 #include "../src/state/reaction-state.hpp"
-#include "../src/controller/reaction-controller.hpp"
 #include "../src/model/multiview.hpp"
 
 #include <QCoreApplication>
@@ -1690,7 +1689,10 @@ static void test_data()
 // ---- Reactive image ----------------------------------------------------------------------------------------
 static void test_reaction()
 {
-	CHECK(model::levelFromDb(-80) == 0 && model::levelFromDb(0) == 1 && model::levelFromDb(-30) == 0.5);
+	// levels are decibels; the bounce and glow scale from the talking threshold up to 0 dB
+	CHECK(model::levelFromDb(-80, -48) == 0 && model::levelFromDb(-48, -48) == 0 && model::levelFromDb(0, -48) == 1);
+	CHECK(model::levelFromDb(-24, -48) == 0.5 && model::levelFromDb(6, -48) == 1);
+	CHECK(model::levelFromDb(-10, 0) == 0 && model::levelFromDb(-10, 3) == 0); // no room above the threshold
 	model::ReactionBounce bounce;
 	bounce.maxHeight = 40;
 	bounce.strength = 1.0;
@@ -1707,109 +1709,66 @@ static void test_reaction()
 	CHECK(eased > 0 && eased < 10);
 	CHECK(model::easeToward(3, 10, 0, 0.5) == 3);
 
-	// the profile round-trips, and bad values are clamped instead of refused
-	model::ReactionProfile profile;
-	profile.id = "p1";
-	profile.name = "Fiji";
-	profile.audioSource = "Mic";
-	profile.useLoud = true;
-	profile.talking.image = "/pics/talk.gif";
-	profile.talking.y = -12;
-	profile.talking.loop = false;
-	profile.glow.enabled = true;
-	profile.glow.color = "#ff00aa";
-	const auto again = model::ReactionProfile::fromJson(profile.toJson());
-	CHECK(again.id == "p1" && again.audioSource == "Mic" && again.useLoud && again.talking.image == "/pics/talk.gif");
-	CHECK(again.talking.y == -12 && !again.talking.loop && again.glow.enabled && again.glow.color == "#ff00aa");
-	const auto bad = model::ReactionProfile::fromJson(QJsonObject{
-		{"id", "x"}, {"bounce", QJsonObject{{"strength", 99}}}, {"idle", QJsonObject{{"scale", -4}}},
-		{"thresholds", QJsonObject{{"talk", 0.6}, {"loud", 0.2}, {"hold_ms", -5}}}});
-	CHECK(bad.bounce.strength == 2 && bad.idle.scale == 0.05 && bad.thresholds.loud == 0.6 && bad.thresholds.holdMs == 0);
+	// defaults sit above a typical microphone noise floor, in dB
+	const model::ReactionSettings fresh;
+	CHECK(fresh.thresholds.talkDb == -48 && fresh.thresholds.loudDb == -30 && fresh.thresholds.hysteresisDb == 3);
+	CHECK(state::ReactionTuning().talkDb == -48 && state::ReactionTuning().loudDb == -30);
 
-	MemoryStore store;
-	model::ReactionProfiles profiles(store);
-	int changed = 0;
-	QObject::connect(&profiles, &model::ReactionProfiles::profilesChanged, [&] { changed++; });
-	profiles.load();
-	CHECK(profiles.profiles().isEmpty());
-	model::ReactionProfile fresh;
-	const auto saved = profiles.save(fresh);
-	CHECK(!saved.id.isEmpty() && saved.name == "Reaction" && profiles.profiles().size() == 1 && changed == 1);
-	auto edited = saved;
-	edited.name = "Renamed";
-	profiles.save(edited);
-	CHECK(profiles.profiles().size() == 1 && profiles.profiles()[0].name == "Renamed" && store.saves == 2);
-	model::ReactionProfiles reloaded(store);
-	reloaded.load();
-	CHECK(reloaded.find(saved.id) && reloaded.profiles()[0].name == "Renamed");
-	CHECK(!profiles.remove("nope") && profiles.remove(saved.id) && profiles.profiles().isEmpty() && changed == 3);
+	// silly values are clamped instead of refused
+	model::ReactionSettings bad;
+	bad.bounce.strength = 99;
+	bad.idle.scale = -4;
+	bad.talking.x = 1e9;
+	bad.thresholds.talkDb = -12;
+	bad.thresholds.loudDb = -40; // below talking
+	bad.thresholds.hysteresisDb = -5;
+	bad.thresholds.holdMs = -5;
+	bad.sanitize();
+	CHECK(bad.bounce.strength == 2 && bad.idle.scale == 0.05 && bad.talking.x == 4000);
+	CHECK(bad.thresholds.loudDb == -12 && bad.thresholds.hysteresisDb == 0 && bad.thresholds.holdMs == 0);
+	model::ReactionSettings loudAbove;
+	loudAbove.thresholds.talkDb = -200;
+	loudAbove.thresholds.loudDb = 50;
+	loudAbove.sanitize();
+	CHECK(loudAbove.thresholds.talkDb == -80 && loudAbove.thresholds.loudDb == 0);
+	model::ReactionSettings atZero;
+	atZero.thresholds.talkDb = 0; // the bounce scales from the talking level up to 0 dB, so it needs room above it
+	atZero.sanitize();
+	CHECK(atZero.thresholds.talkDb == -1 && model::levelFromDb(-0.5, atZero.thresholds.talkDb) == 0.5);
+	model::ReactionSettings kept;
+	kept.thresholds.talkDb = -40;
+	kept.thresholds.loudDb = -20;
+	kept.sanitize();
+	CHECK(kept.thresholds.talkDb == -40 && kept.thresholds.loudDb == -20 && kept.glow.color == "#ffffff");
 
-	// the state machine: thresholds, hysteresis and the hold timer
+	// the state machine: thresholds in dB, hysteresis and the hold timer
 	using state::ReactionState;
 	state::ReactionStateMachine machine;
 	state::ReactionTuning tuning;
-	tuning.talk = 0.1;
-	tuning.loud = 0.5;
-	tuning.hysteresis = 0.02;
+	tuning.talkDb = -40;
+	tuning.loudDb = -20;
+	tuning.hysteresisDb = 3;
 	tuning.holdMs = 200;
 	machine.setTuning(tuning);
 	CHECK(machine.state() == ReactionState::Idle);
-	CHECK(!machine.tick(0.05, 16) && machine.state() == ReactionState::Idle);
-	CHECK(machine.tick(0.2, 16) && machine.state() == ReactionState::Talking);
-	CHECK(!machine.tick(0.9, 16) && machine.state() == ReactionState::Talking); // loud picture is off
+	CHECK(!machine.tick(-100, 16) && machine.state() == ReactionState::Idle);
+	CHECK(!machine.tick(-45, 16) && machine.state() == ReactionState::Idle); // below -40 dB
+	CHECK(machine.tick(-35, 16) && machine.state() == ReactionState::Talking);
+	CHECK(!machine.tick(-5, 16) && machine.state() == ReactionState::Talking); // loud picture is off
 	tuning.useLoud = true;
 	machine.setTuning(tuning);
-	CHECK(machine.tick(0.9, 16) && machine.state() == ReactionState::Loud);
-	CHECK(!machine.tick(0.3, 100) && machine.state() == ReactionState::Loud); // not yet held long enough
-	CHECK(!machine.tick(0.9, 16) && machine.quietMs() == 0);                  // a loud peak resets the timer
-	CHECK(!machine.tick(0.3, 150) && machine.tick(0.3, 100) && machine.state() == ReactionState::Talking);
-	CHECK(!machine.tick(0.09, 300) && machine.state() == ReactionState::Talking); // inside the hysteresis band
-	CHECK(!machine.tick(0.05, 150) && machine.tick(0.05, 100) && machine.state() == ReactionState::Idle);
+	CHECK(machine.tick(-5, 16) && machine.state() == ReactionState::Loud);
+	CHECK(!machine.tick(-30, 100) && machine.state() == ReactionState::Loud); // not yet held long enough
+	CHECK(!machine.tick(-5, 16) && machine.quietMs() == 0);                  // a loud peak resets the timer
+	CHECK(!machine.tick(-30, 150) && machine.tick(-30, 100) && machine.state() == ReactionState::Talking);
+	CHECK(!machine.tick(-42, 300) && machine.state() == ReactionState::Talking); // inside the 3 dB band
+	CHECK(!machine.tick(-60, 150) && machine.tick(-60, 100) && machine.state() == ReactionState::Idle);
 	machine.force(ReactionState::Loud);
 	CHECK(machine.forced() && machine.state() == ReactionState::Loud);
-	CHECK(!machine.tick(0.0, 5000) && machine.state() == ReactionState::Loud);
+	CHECK(!machine.tick(-100, 5000) && machine.state() == ReactionState::Loud);
 	machine.release();
-	CHECK(machine.tick(0.0, 16) || machine.tick(0.0, 300));
+	CHECK(machine.tick(-100, 16) || machine.tick(-100, 300));
 	CHECK(machine.state() != ReactionState::Loud);
-
-	// a profile starts above a typical mic noise floor
-	CHECK(model::ReactionProfile().thresholds.talk == 0.2 && model::ReactionProfile::fromJson({}).thresholds.talk == 0.2);
-	CHECK(state::ReactionTuning().talk == 0.2);
-
-	// a save the disk refused is reported, and the change still holds in memory
-	class RefusingStore final : public model::LocalStore {
-	public:
-		QJsonObject load(const QString &) const override { return {}; }
-		bool save(const QString &, const QJsonObject &) override { return false; }
-	};
-	RefusingStore refusing;
-	model::ReactionProfiles unlucky(refusing);
-	controller::ReactionController unluckyHandler(unlucky);
-	const auto refused = unluckyHandler.handle({"reaction.save", QJsonObject{{"profile", QJsonObject{{"name", "A"}}}}, {}, {}});
-	CHECK(!refused.ok && refused.code == "OBS_ERROR" && !unlucky.lastSaveOk() && unlucky.profiles().size() == 1);
-	CHECK(refused.result.value("profile").toObject().value("name").toString() == "A");
-
-	// the controller
-	MemoryStore store2;
-	model::ReactionProfiles library(store2);
-	controller::ReactionController handler(library);
-	QList<QPair<QString, int>> previews;
-	QObject::connect(&handler, &controller::ReactionController::previewChanged,
-			 [&](const QString &id, int state) { previews.append({id, state}); });
-	controller::Command save{"reaction.save", QJsonObject{{"profile", QJsonObject{{"name", "A"}}}}, {}, {}};
-	const auto savedResult = handler.handle(save);
-	CHECK(savedResult.ok);
-	const QString id = savedResult.result.value("profile").toObject().value("id").toString();
-	CHECK(!id.isEmpty() && library.find(id));
-	CHECK(!handler.handle({"reaction.save", QJsonObject{}, {}, {}}).ok);
-	CHECK(handler.handle({"reaction.list", QJsonObject{}, {}, {}}).result.value("profiles").toArray().size() == 1);
-	CHECK(handler.handle({"reaction.preview", QJsonObject{{"id", id}, {"state", "loud"}}, {}, {}}).ok);
-	CHECK(handler.handle({"reaction.preview", QJsonObject{{"id", id}, {"state", ""}}, {}, {}}).ok);
-	CHECK(!handler.handle({"reaction.preview", QJsonObject{{"id", id}, {"state", "angry"}}, {}, {}}).ok);
-	CHECK(handler.handle({"reaction.preview", QJsonObject{{"id", "nope"}, {"state", "idle"}}, {}, {}}).code == "NOT_FOUND");
-	CHECK(previews.size() == 2 && previews[0].second == 2 && previews[1].second == -1);
-	CHECK(handler.handle({"reaction.delete", QJsonObject{{"id", id}}, {}, {}}).ok && library.profiles().isEmpty());
-	CHECK(handler.handle({"reaction.delete", QJsonObject{{"id", id}}, {}, {}}).code == "NOT_FOUND");
 }
 
 int main(int argc, char **argv)

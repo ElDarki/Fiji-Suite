@@ -129,8 +129,6 @@ set(FIJI_CORE_SOURCES
   src/controller/obs-command-handler.cpp
   src/controller/obs-command-handler.hpp
   src/controller/output-controller.cpp
-  src/controller/reaction-controller.cpp
-  src/controller/reaction-controller.hpp
   src/controller/output-controller.hpp
   src/controller/transitions-controller.cpp
   src/controller/transitions-controller.hpp
@@ -171,8 +169,8 @@ set(FIJI_CORE_SOURCES
   src/model/output-targets.cpp
   src/model/output-targets.hpp
   src/model/property-form.cpp
-  src/model/reaction-profile.cpp
-  src/model/reaction-profile.hpp
+  src/model/reaction-settings.cpp
+  src/model/reaction-settings.hpp
   src/model/property-form.hpp
   src/model/output-stats.cpp
   src/model/output-stats.hpp
@@ -337,8 +335,6 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/view/update-offer.cpp
   src/view/update-offer.hpp
   src/view/capture-dock.cpp
-  src/view/reaction-dock.cpp
-  src/view/reaction-dock.hpp
   src/view/capture-dock.hpp
   src/view/live-scenes-dock.cpp
   src/view/live-scenes-dock.hpp)

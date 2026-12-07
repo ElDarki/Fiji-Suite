@@ -4,15 +4,15 @@ Versions follow [semantic versioning](https://semver.org); the README says what 
 
 ## Unreleased
 
-- Reactive images: a new **Fiji Reactive Image** source and a **Reactions** dock. The avatar listens to any OBS audio
-  source and shows a picture or .gif for idle, talking and loud, bounces with the level of the voice and can glow.
-  Every state has its own offset and scale; thresholds, hold time and smoothing are per profile; "try it" buttons
-  pin the avatar to a state for setting it up.
+- Reactive images: a new **Fiji Reactive Image** source. The avatar listens to any OBS audio source and shows a
+  picture or .gif for idle, talking and loud, bounces with the level of the voice and can glow. Every setting is on
+  the source's own Properties (per state: picture, offset, scale, loop; bounce; glow; the voice levels in dB), so it
+  is saved with the scene collection and copied with the source. **Try** buttons pin a state for 10 seconds.
 - Fiji Suite now targets OBS 33 only (it needs OBS 33 or newer): `buildspec.json` builds against OBS 33.0.1 and its
   obs-deps and Qt.
-- Inside: `model::ReactionProfiles`, `state::ReactionStateMachine`, `controller::ReactionController`,
-  `obs::AudioLevelPort` (the seam for a future Discord voice provider) with `obs::ObsAudioLevels`, and
-  `view::ReactionDock`. The source itself is `app/reactive-image-source.cpp`. No change to the bot contract.
+- Inside: `model::ReactionSettings` (the settings and the maths), `state::ReactionStateMachine`,
+  `obs::AudioLevelPort` (the seam for a future Discord voice provider) with `obs::ObsAudioLevels`, and the source in
+  `app/reactive-image-source.cpp`. No change to the bot contract.
 
 ## 0.12.1
 

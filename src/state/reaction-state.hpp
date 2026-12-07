@@ -4,11 +4,12 @@
 // in the state classes, not in if chains in the source or the dock. Plain C++ (no Qt event loop, no OBS), ticked with
 // the time since the last tick, so the OBS source can run it on the graphics thread.
 //
-//   IDLE    -> TALKING  level >= talk                      (-> LOUD straight away when level >= loud and use_loud)
-//   TALKING -> LOUD     level >= loud, use_loud
-//   TALKING -> IDLE     level < talk - hysteresis for holdMs
-//   LOUD    -> TALKING  level < loud - hysteresis for holdMs   (or at once when use_loud is switched off)
-// force() pins a state for previews (the dock's "try it" buttons); release() hands control back to the level.
+// Levels are decibels (0 dB is full scale, very quiet is far below -60).
+//   IDLE    -> TALKING  level >= talkDb                      (-> LOUD straight away when level >= loudDb and useLoud)
+//   TALKING -> LOUD     level >= loudDb, useLoud
+//   TALKING -> IDLE     level < talkDb - hysteresisDb for holdMs
+//   LOUD    -> TALKING  level < loudDb - hysteresisDb for holdMs   (or at once when useLoud is switched off)
+// force() pins a state for previews (the source's "try it" buttons); release() hands control back to the level.
 
 #include <memory>
 
@@ -17,9 +18,9 @@ namespace fiji::state {
 enum class ReactionState { Idle, Talking, Loud };
 
 struct ReactionTuning {
-	double talk = 0.2;
-	double loud = 0.5;
-	double hysteresis = 0.02;
+	double talkDb = -48;
+	double loudDb = -30;
+	double hysteresisDb = 3;
 	int holdMs = 250;
 	bool useLoud = false;
 };
@@ -51,7 +52,7 @@ public:
 	int quietMs() const { return quietMs_; }
 
 	// Advances the clock and decides. True when the state changed.
-	bool tick(double level, int dtMs);
+	bool tick(double db, int dtMs);
 	void force(ReactionState state);
 	void release() { forced_ = false; }
 	bool forced() const { return forced_; }
