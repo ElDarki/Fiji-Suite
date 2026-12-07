@@ -56,27 +56,10 @@ int previewFor(const std::string &id)
 	return found == g_preview.end() ? -1 : found->second;
 }
 
-// ---- one picture: libobs renamed its image loader between OBS 31 and 33, so both live behind this ----------
-#if LIBOBS_API_MAJOR_VER >= 33 // gs_image_file4_* became gs_image_file_ex_* in OBS 33
-using ImageFile = gs_image_file_ex_t;
-inline void imgInit(ImageFile *f, const char *path) { gs_image_file_ex_init(f, path, GS_IMAGE_ALPHA_PREMULTIPLY); }
-inline void imgFree(ImageFile *f) { gs_image_file_ex_free(f); }
-inline void imgInitTexture(ImageFile *f) { gs_image_file_ex_init_texture(f); }
-inline bool imgTick(ImageFile *f, uint64_t ns) { return gs_image_file_ex_tick(f, ns); }
-inline void imgUpdate(ImageFile *f) { gs_image_file_ex_update_texture(f); }
-inline gs_image_file_ex_t *imgBase(ImageFile *f) { return f; }
-#else
-using ImageFile = gs_image_file4_t;
-inline void imgInit(ImageFile *f, const char *path) { gs_image_file4_init(f, path, GS_IMAGE_ALPHA_PREMULTIPLY); }
-inline void imgFree(ImageFile *f) { gs_image_file4_free(f); }
-inline void imgInitTexture(ImageFile *f) { gs_image_file4_init_texture(f); }
-inline bool imgTick(ImageFile *f, uint64_t ns) { return gs_image_file4_tick(f, ns); }
-inline void imgUpdate(ImageFile *f) { gs_image_file4_update_texture(f); }
-inline gs_image_file_t *imgBase(ImageFile *f) { return &f->image3.image2.image; }
-#endif
-
+// ---- one picture: libobs's gs_image_file_ex (OBS 33) ---------------------------------------------------------
+// The libobs image struct lives on the heap so moving a Picture never moves it.
 struct Picture {
-	ImageFile file{};
+	std::unique_ptr<gs_image_file_ex_t> file;
 	std::string path;
 	bool ready = false;
 	bool done = false; // a .gif that plays once has reached its last frame
@@ -91,64 +74,64 @@ struct Picture {
 			blog(LOG_WARNING, "[Fiji Suite] reactive image: '%s' is bigger than 64 MiB, not loaded", p.c_str());
 			return false;
 		}
-		imgInit(&file, p.c_str());
-		if (!imgBase(&file)->loaded) {
-			imgFree(&file);
+		file = std::make_unique<gs_image_file_ex_t>();
+		std::memset(file.get(), 0, sizeof(*file));
+		gs_image_file_ex_init(file.get(), p.c_str(), GS_IMAGE_ALPHA_PREMULTIPLY);
+		if (!file->loaded) {
+			release();
 			blog(LOG_WARNING, "[Fiji Suite] reactive image: could not load '%s'", p.c_str());
 			return false;
 		}
 		obs_enter_graphics();
-		imgInitTexture(&file);
+		gs_image_file_ex_init_texture(file.get());
 		obs_leave_graphics();
-		ready = imgBase(&file)->texture != nullptr;
+		ready = file->texture != nullptr;
 		return ready;
 	}
 
 	void release()
 	{
-		if (!ready && !imgBase(&file)->loaded) {
-			return;
+		if (file) {
+			obs_enter_graphics();
+			gs_image_file_ex_free(file.get());
+			obs_leave_graphics();
 		}
-		obs_enter_graphics();
-		imgFree(&file);
-		obs_leave_graphics();
+		file.reset();
 		ready = false;
 	}
 
 	void restart()
 	{
-		if (!ready || !imgBase(&file)->is_animated_gif) {
+		if (!ready || !file->is_animated_gif) {
 			return;
 		}
-		auto *base = imgBase(&file);
-		base->cur_time = 0;
-		base->cur_frame = 0;
-		base->cur_loop = 0;
+		file->cur_time = 0;
+		file->cur_frame = 0;
+		file->cur_loop = 0;
 		done = false;
-		imgUpdate(&file); // already on the graphics thread (video_tick)
+		gs_image_file_ex_update_texture(file.get()); // already on the graphics thread (video_tick)
 	}
 
 	// Graphics thread.
 	void tick(uint64_t ns, bool loop)
 	{
-		if (!ready || done || !imgBase(&file)->is_animated_gif) {
+		if (!ready || done || !file->is_animated_gif) {
 			return;
 		}
-		auto *base = imgBase(&file);
-		const int before = base->cur_frame;
-		if (imgTick(&file, ns)) {
-			if (!loop && base->cur_frame < before) {
-				base->cur_frame = before; // wrapped: stay on the last frame instead
+		const int before = file->cur_frame;
+		if (gs_image_file_ex_tick(file.get(), ns)) {
+			if (!loop && file->cur_frame < before) {
+				file->cur_frame = before; // wrapped: stay on the last frame instead
 				done = true;
 				return;
 			}
-			imgUpdate(&file);
+			gs_image_file_ex_update_texture(file.get());
 		}
 	}
 
-	gs_texture_t *texture() { return ready ? imgBase(&file)->texture : nullptr; }
-	uint32_t width() { return ready ? imgBase(&file)->cx : 0; }
-	uint32_t height() { return ready ? imgBase(&file)->cy : 0; }
+	gs_texture_t *texture() const { return ready ? file->texture : nullptr; }
+	uint32_t width() const { return ready ? file->cx : 0; }
+	uint32_t height() const { return ready ? file->cy : 0; }
 };
 
 // premultiplied-alpha image with a glow: brightens toward `tint` by `glow` (0..1)

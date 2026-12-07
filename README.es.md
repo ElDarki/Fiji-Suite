@@ -69,7 +69,7 @@ Fiji Suite añade sus propios paneles y menús. No reorganiza la ventana de OBS.
 
 ## Requisitos
 
-- OBS Studio 31.1 o más nuevo.
+- OBS Studio 33 o más nuevo.
 - Windows 10 u 11 (64 bits), o Linux (OBS de Flatpak, o el OBS del PPA oficial en Ubuntu 24.04).
 - macOS todavía no.
 

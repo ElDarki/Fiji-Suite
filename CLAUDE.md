@@ -2,10 +2,17 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Fiji Suite: an OBS Studio plugin (C++17, Qt 6, libobs, OBS 31+) with extra docks (canvases, outputs, scenes, sources,
+Fiji Suite: an OBS Studio plugin (C++17, Qt 6, libobs, OBS 33) with extra docks (canvases, outputs, scenes, sources,
 stats…), stream decks served as web pages, the Fiji Sun / Fiji Moon themes, and an optional link to the Fiji-chan
 Twitch bot (`../twitchbot`). `README.md` is the user guide; `docs/websocket.md`, `docs/decks.md` and
 `docs/architecture.md` hold the details.
+
+## Target: OBS 33 only
+We build for OBS 33 and nothing older. Use libobs's current API directly (for example `gs_image_file_ex_*`, not the
+`gs_image_file4_*` names OBS 31 and 32 had). Do not add `LIBOBS_API_MAJOR_VER` branches, runtime symbol lookups or
+other shims for OBS 31 or 32, and do not mention them as supported. `buildspec.json` pins OBS 33's own sources,
+obs-deps and Qt, so every platform compiles against the same headers the users run. A plugin that imports a libobs
+name the running OBS lacks is refused outright on Windows, so this keeps the build and the runtime in step.
 
 ## Commands
 

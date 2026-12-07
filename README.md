@@ -74,7 +74,7 @@ Fiji Suite adds its own docks and menu items. It does not rearrange your OBS win
 
 ## Requirements
 
-- OBS Studio 31.1 or newer.
+- OBS Studio 33 or newer.
 - Windows 10 or 11 (64-bit), or Linux with the Flatpak OBS from Flathub.
 - macOS is not supported yet.
 

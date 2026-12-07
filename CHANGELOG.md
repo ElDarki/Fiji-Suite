@@ -8,6 +8,8 @@ Versions follow [semantic versioning](https://semver.org); the README says what 
   source and shows a picture or .gif for idle, talking and loud, bounces with the level of the voice and can glow.
   Every state has its own offset and scale; thresholds, hold time and smoothing are per profile; "try it" buttons
   pin the avatar to a state for setting it up.
+- Fiji Suite now targets OBS 33 only (it needs OBS 33 or newer): `buildspec.json` builds against OBS 33.0.1 and its
+  obs-deps and Qt.
 - Inside: `model::ReactionProfiles`, `state::ReactionStateMachine`, `controller::ReactionController`,
   `obs::AudioLevelPort` (the seam for a future Discord voice provider) with `obs::ObsAudioLevels`, and
   `view::ReactionDock`. The source itself is `app/reactive-image-source.cpp`. No change to the bot contract.
