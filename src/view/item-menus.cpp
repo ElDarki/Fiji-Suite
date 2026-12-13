@@ -55,12 +55,14 @@ void fillTypeMenu(QMenu *menu, SceneItemsPort *port, const QString &type)
 	const bool canvasBound = port->requiresCanvas(type);
 	QPointer<SceneItemsPort> guard(port);
 	const auto groups = port->existingSources(type);
-	auto addSources = [&guard](QMenu *into, const QVector<model::ExistingSource> &list) {
+	auto addSources = [&guard, port](QMenu *into, const QVector<model::ExistingSource> &list) {
 		for (const auto &s : list) {
 			auto a = new QAction(s.name, into);
 			const QString uuid = s.uuid;
+			// The receiver is the port, not the menu: a menu shown with exec() on the stack is destroyed as soon as
+			// exec() returns, which would drop a queued call bound to it before it ran.
 			QObject::connect(
-				a, &QAction::triggered, into,
+				a, &QAction::triggered, port,
 				[guard, uuid] {
 					if (guard)
 						guard->addExisting(uuid);
@@ -84,7 +86,7 @@ void fillTypeMenu(QMenu *menu, SceneItemsPort *port, const QString &type)
 	if (type != QStringLiteral("scene")) {
 		auto newItem = new QAction(obsText("New"), menu);
 		QObject::connect(
-			newItem, &QAction::triggered, menu,
+			newItem, &QAction::triggered, port,
 			[guard, type] {
 				if (guard)
 					guard->addNew(type);
