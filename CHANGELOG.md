@@ -2,6 +2,13 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## 0.13.1
+
+- Adding a source from the Add menu on the extra canvases no longer fails at random. The menu is shown on the stack
+  and was destroyed before the queued add ran, so the add was dropped; it is now queued on the scene-items port.
+- Add now logs a `[fiji-suite] Add source` warning when OBS cannot create or add the source, instead of failing
+  silently.
+
 ## 0.13.0
 
 - Reactive images: a new **Fiji Reactive Image** source. The avatar listens to any OBS audio source and shows a

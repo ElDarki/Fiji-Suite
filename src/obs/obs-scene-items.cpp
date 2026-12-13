@@ -521,6 +521,7 @@ void ObsSceneItems::addNew(const QString &typeId)
 	const QByteArray idUtf8 = typeId.toUtf8();
 	const char *id = idUtf8.constData();
 	if (!scene || !*id) {
+		blog(LOG_WARNING, "[fiji-suite] Add source '%s': %s", id, scene ? "no source type" : "no scene is being edited");
 		return;
 	}
 	const char *v_id = obs_get_latest_input_type_id(id);
@@ -544,7 +545,17 @@ void ObsSceneItems::addNew(const QString &typeId)
 		}
 		created_source = obs_source_create(v_id, name.toUtf8().constData(), nullptr, nullptr);
 	}
-	obs_scene_add(scene, created_source);
+	if (!created_source) {
+		blog(LOG_WARNING, "[fiji-suite] Add source '%s': OBS could not create the source '%s'", id,
+		     name.toUtf8().constData());
+		return;
+	}
+	if (!obs_scene_add(scene, created_source)) {
+		blog(LOG_WARNING, "[fiji-suite] Add source '%s': OBS refused to add '%s' to scene '%s'", id,
+		     name.toUtf8().constData(), obs_source_get_name(obs_scene_get_source(scene)));
+		obs_source_release(created_source);
+		return;
+	}
 	if (obs_source_configurable(created_source)) {
 		obs_frontend_open_source_properties(created_source);
 	}
