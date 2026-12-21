@@ -41,4 +41,11 @@ struct TransitionChoice {
 	bool enabled = true;
 };
 
+// Whether a canvas may give up its video (suspend): not while an output or a view is reading it.
+enum class SuspendVerdict { Ok, Busy };
+inline SuspendVerdict suspendVerdict(bool hasVideo, bool videoActive)
+{
+	return (hasVideo && videoActive) ? SuspendVerdict::Busy : SuspendVerdict::Ok;
+}
+
 } // namespace fiji::model

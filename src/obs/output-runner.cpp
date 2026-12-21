@@ -206,6 +206,11 @@ bool OutputRunner::start(obs_data_t *settings)
 		if (!canvas) {
 			return false;
 		}
+		if (!obs_canvas_has_video(canvas)) {
+			problem_ = QStringLiteral("CanvasSuspended");
+			obs_canvas_release(canvas);
+			return false;
+		}
 
 		signal_handler_t *signal = obs_output_get_signal_handler(vco);
 		signal_handler_disconnect(signal, "start", output_start, this);
@@ -230,6 +235,11 @@ bool OutputRunner::start(obs_data_t *settings)
 		auto canvas = (!canvas_name || canvas_name[0] == '\0') ? obs_get_main_canvas()
 								       : obs_get_canvas_by_name(canvas_name);
 		if (!canvas) {
+			return false;
+		}
+		if (!obs_canvas_has_video(canvas)) {
+			problem_ = QStringLiteral("CanvasSuspended");
+			obs_canvas_release(canvas);
 			return false;
 		}
 
@@ -718,6 +728,11 @@ obs_encoder_t *OutputRunner::videoEncoder(obs_data_t *settings, bool advanced, b
 	if (!canvas) {
 		blog(LOG_WARNING, "[Fiji Suite] canvas '%s' not found", canvas_name);
 		problem_ = QStringLiteral("CanvasNotFound");
+		return nullptr;
+	}
+	if (!obs_canvas_has_video(canvas)) {
+		problem_ = QStringLiteral("CanvasSuspended");
+		obs_canvas_release(canvas);
 		return nullptr;
 	}
 	auto main_canvas = obs_get_main_canvas();

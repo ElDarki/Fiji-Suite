@@ -8,6 +8,7 @@
 #include "../src/bridge/envelope.hpp"
 #include "../src/controller/command-dispatcher.hpp"
 #include "../src/controller/deck-controller.hpp"
+#include "../src/model/canvas.hpp"
 #include "../src/model/deck-model.hpp"
 #include "../src/model/local-store.hpp"
 #include "../src/obs/deck-port.hpp"
@@ -964,6 +965,15 @@ public:
 	void chooseWindow(const QString &key, const QVariant &value) override { chosen.append(key + "=" + value.toString()); }
 };
 
+static void test_canvas_suspend()
+{
+	using model::SuspendVerdict;
+	CHECK(model::suspendVerdict(true, false) == SuspendVerdict::Ok);
+	CHECK(model::suspendVerdict(true, true) == SuspendVerdict::Busy);
+	CHECK(model::suspendVerdict(false, false) == SuspendVerdict::Ok); // already without video
+	CHECK(model::suspendVerdict(false, true) == SuspendVerdict::Ok);
+}
+
 static void test_captures()
 {
 	CHECK(model::isCaptureKind("game_capture"));
@@ -1798,6 +1808,7 @@ int main(int argc, char **argv)
 	test_web_files();
 	test_display_fit();
 	test_stream_platforms();
+	test_canvas_suspend();
 	test_captures();
 	test_live_scenes();
 	test_transitions();

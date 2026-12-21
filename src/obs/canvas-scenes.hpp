@@ -126,6 +126,10 @@ public:
 	void addTransitionFromData(const char *type, const char *name, obs_data *settings); // the request table
 	TransitionSet *transitionSet();
 
+	// ---- suspend: free the canvas's render targets while keeping its scenes (not for the components canvas)
+	bool suspended() const;
+	bool setSuspended(bool on, QString *problem = nullptr); // false: a reason key in problem (CanvasBusy, ...)
+
 	// ---- saved state
 	QString storedString(const QString &key) const; // layout values, prefixed for the components canvas
 	bool storedBool(const QString &key, bool fallback) const;

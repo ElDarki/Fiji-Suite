@@ -90,6 +90,8 @@ public:
 	bool removeTransition(const QString &name);
 	bool renameTransition(const QString &oldName, const QString &newName);
 	void openTransitionProperties(const QString &name);
+	bool suspended() const;
+	bool setSuspended(bool on, QString *problem = nullptr);
 	QString storedString(const QString &key) const;
 	bool storedBool(const QString &key, bool fallback) const;
 	void setStoredString(const QString &key, const QString &value);

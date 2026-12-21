@@ -301,6 +301,16 @@ QString CanvasController::storedString(const QString &key) const
 	return engine_.storedString(key);
 }
 
+bool CanvasController::suspended() const
+{
+	return engine_.suspended();
+}
+
+bool CanvasController::setSuspended(bool on, QString *problem)
+{
+	return engine_.setSuspended(on, problem);
+}
+
 bool CanvasController::storedBool(const QString &key, bool fallback) const
 {
 	return engine_.storedBool(key, fallback);

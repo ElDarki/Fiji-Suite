@@ -63,6 +63,8 @@ struct CanvasScenes::Impl {
 	bool &studioMode = state.studioMode;
 
 	void setUpCanvas();
+	bool releaseVideo();
+	bool restoreVideo();
 	void registerHotkeys();
 	void watchScene(obs_source_t *scene);
 	void setProgramScene(obs_source_t *s, bool transition);
@@ -151,11 +153,13 @@ void CanvasScenes::Impl::setUpCanvas()
 		}
 	}
 	const auto vf = formatNamed(obs_data_get_string(settings, "color_format"));
+	const bool wantSuspended = obs_data_get_bool(settings, "suspended");
 	if (canvas) {
 		obs_video_info ovi;
-		if (!obs_canvas_get_video_info(canvas, &ovi) ||
+		if (!wantSuspended &&
+		    (!obs_canvas_get_video_info(canvas, &ovi) ||
 		    (ovi.base_width != canvas_width || ovi.base_height != canvas_height || ovi.output_width != canvas_width ||
-		     ovi.output_height != canvas_height || (vf != VIDEO_FORMAT_NONE && ovi.output_format != vf))) {
+		     ovi.output_height != canvas_height || (vf != VIDEO_FORMAT_NONE && ovi.output_format != vf)))) {
 			obs_get_video_info(&ovi);
 			ovi.base_height = canvas_height;
 			ovi.base_width = canvas_width;
@@ -194,7 +198,89 @@ void CanvasScenes::Impl::setUpCanvas()
 	}
 	if (canvas) {
 		signal_handler_connect(obs_canvas_get_signal_handler(canvas), "source_add", sourceAdded, self);
+		if (wantSuspended) {
+			releaseVideo(); // a suspended canvas keeps its scenes but not its render targets
+		}
 	}
+}
+
+// Frees the canvas's video mix (its render textures and colour conversion) without removing the canvas or its scenes.
+// libobs refuses while an output reads the canvas. Passing no video info is how obs_canvas_reset_video drops the mix.
+bool CanvasScenes::Impl::releaseVideo()
+{
+	if (!canvas) {
+		return false;
+	}
+	if (!obs_canvas_has_video(canvas)) {
+		return true;
+	}
+	if (!obs_canvas_reset_video(canvas, nullptr) || obs_canvas_has_video(canvas)) {
+		blog(LOG_WARNING, "[Fiji Suite] Canvas '%s' could not release its video", obs_canvas_get_name(canvas));
+		return false;
+	}
+	blog(LOG_INFO, "[Fiji Suite] Canvas '%s' suspended, video released", obs_canvas_get_name(canvas));
+	return true;
+}
+
+bool CanvasScenes::Impl::restoreVideo()
+{
+	if (!canvas) {
+		return false;
+	}
+	if (obs_canvas_has_video(canvas)) {
+		return true;
+	}
+	obs_video_info ovi;
+	obs_get_video_info(&ovi);
+	ovi.base_width = ovi.output_width = canvas_width;
+	ovi.base_height = ovi.output_height = canvas_height;
+	const auto vf = formatNamed(obs_data_get_string(settings, "color_format"));
+	if (vf != VIDEO_FORMAT_NONE) {
+		ovi.output_format = vf;
+	}
+	if (!obs_canvas_reset_video(canvas, &ovi)) {
+		blog(LOG_ERROR, "[Fiji Suite] Failed to restore video on canvas '%s'", obs_canvas_get_name(canvas));
+		return false;
+	}
+	blog(LOG_INFO, "[Fiji Suite] Canvas '%s' resumed %ux%u", obs_canvas_get_name(canvas), canvas_width, canvas_height);
+	return true;
+}
+
+bool CanvasScenes::suspended() const
+{
+	return d->settings && obs_data_get_bool(d->settings, "suspended");
+}
+
+bool CanvasScenes::setSuspended(bool on, QString *problem)
+{
+	if (!d->settings || !d->canvas) {
+		if (problem) {
+			*problem = QStringLiteral("NotSuspendable"); // the components canvas follows the scene collection
+		}
+		return false;
+	}
+	if (on) {
+		const auto verdict = model::suspendVerdict(obs_canvas_has_video(d->canvas), obs_canvas_video_active(d->canvas));
+		if (verdict == model::SuspendVerdict::Busy) {
+			if (problem) {
+				*problem = QStringLiteral("CanvasBusy");
+			}
+			return false;
+		}
+		if (!d->releaseVideo()) {
+			if (problem) {
+				*problem = QStringLiteral("CanvasBusy");
+			}
+			return false;
+		}
+	} else if (!d->restoreVideo()) {
+		if (problem) {
+			*problem = QStringLiteral("ResumeFailed");
+		}
+		return false;
+	}
+	obs_data_set_bool(d->settings, "suspended", on);
+	return true;
 }
 
 CanvasScenes::CanvasScenes(obs_data *settings, QObject *parent) : QObject(parent), d(std::make_unique<Impl>())

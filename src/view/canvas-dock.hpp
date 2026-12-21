@@ -99,6 +99,7 @@ private:
 	std::vector<fiji::view::Projector *> projectors;
 
 	bool preview_disabled = false;
+	void SetSuspended(bool on);
 	QFrame *previewDisabledWidget = nullptr;
 	QWidget *programPanel = nullptr;
 	QWidget *studioTransitionPanel = nullptr;

@@ -265,7 +265,13 @@ void CanvasDock::LoadUI()
 	previewDisabledWidget = new QFrame;
 	auto lv = new QVBoxLayout;
 	auto enablePreviewButton = new QPushButton(obsText("Basic.Main.PreviewConextMenu.Enable"));
-	connect(enablePreviewButton, &QPushButton::clicked, this, [this] { SetPreviewDisabled(false); });
+	connect(enablePreviewButton, &QPushButton::clicked, this, [this] {
+		if (canvas->suspended()) {
+			SetSuspended(false);
+		} else {
+			SetPreviewDisabled(false);
+		}
+	});
 	lv->addWidget(enablePreviewButton);
 	previewDisabledWidget->setLayout(lv);
 	previewDisabledWidget->setVisible(preview_disabled);
@@ -322,7 +328,7 @@ void CanvasDock::LoadUI()
 		LoadScenes();
 		canvas->logScenes(SceneNames());
 		LoadProjectors();
-		preview_disabled = canvas->storedBool(QStringLiteral("preview_disabled"), false);
+		preview_disabled = canvas->storedBool(QStringLiteral("preview_disabled"), false) || canvas->suspended();
 		SetStudioMode(canvas->storedBool(QStringLiteral("studio_mode"), false));
 	}
 	SetPreviewDisabled(preview_disabled);
@@ -339,6 +345,18 @@ void CanvasDock::SetPreviewDisabled(bool disabled)
 	QMetaObject::invokeMethod(preview, "setPreviewEnabled", Q_ARG(bool, !disabled));
 	preview->setVisible(!disabled);
 	previewDisabledWidget->setVisible(disabled);
+}
+
+// Suspend frees the canvas's render targets (its scenes stay); the preview stays off until it is resumed.
+void CanvasDock::SetSuspended(bool on)
+{
+	QString problem;
+	if (!canvas->setSuspended(on, &problem)) {
+		const auto text = moduleText(problem.toUtf8().constData());
+		QMessageBox::warning(this, text, text);
+		return;
+	}
+	SetPreviewDisabled(on);
 }
 
 // ---- the components canvas's scene picker -----------------------------------------------------------------------
@@ -848,6 +866,11 @@ void CanvasDock::ShowPreviewMenu()
 {
 	QMenu popup(this);
 	popup.addAction(obsText("Basic.Main.Preview.Disable"), this, [this] { SetPreviewDisabled(!preview_disabled); });
+	if (canvas->hasSettings()) {
+		const bool suspended = canvas->suspended();
+		popup.addAction(moduleText(suspended ? "ResumeCanvas" : "SuspendCanvas"), this,
+				[this, suspended] { SetSuspended(!suspended); });
+	}
 	auto projectorMenu = popup.addMenu(obsText("Projector.Open.Preview"));
 	fiji::view::Projector::AddMonitorMenu(projectorMenu, this, SLOT(OpenPreviewProjector()));
 	projectorMenu->addSeparator();
