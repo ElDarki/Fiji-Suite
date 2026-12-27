@@ -4,9 +4,10 @@ Versions follow [semantic versioning](https://semver.org); the README says what 
 
 ## Unreleased
 
-- A new **Fiji Canvas** source draws another canvas (the main one by default) inside any scene, so what an extra
-  canvas shows can sit on the main canvas next to other sources. It shows nothing for a canvas that is suspended
-  or for the canvas the scene itself belongs to. `app/canvas-view-source.cpp`; no change to the bot contract.
+- A new **Fiji Canvas** source shows one scene of another canvas (the main one by default) inside any scene, like a
+  nested scene, so what an extra canvas shows can sit on the main canvas next to other sources. libobs draws and
+  activates the scene itself; a canvas that shows itself is drawn once, never in a loop.
+  `app/canvas-view-source.cpp`; no change to the bot contract.
 
 ## 0.13.1
 

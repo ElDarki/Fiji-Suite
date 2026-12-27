@@ -3,45 +3,63 @@
 #include <obs-module.h>
 #include <obs.hpp>
 
+#include <mutex>
 #include <string>
-#include <vector>
 
 namespace fiji::app {
 
 namespace {
 
 constexpr const char *kSourceId = "fiji_canvas_view";
-constexpr uint32_t kEmptySize = 256; // a source with no canvas to show keeps a size so it can be selected
+constexpr uint32_t kEmptySize = 256;  // a source with no scene to show keeps a size so it can be selected
+constexpr float kRetrySeconds = 1.0f; // how often a scene that is not there (renamed, not loaded yet) is looked for
 
-// A "Fiji Canvas" source draws another canvas (the main one by default) inside any scene.
-//
-// How it draws: a canvas whose video is running (an output, a preview or a projector feeds it) already has its last
-// finished frame in a texture, so that texture is drawn: it costs one quad and cannot loop. A canvas whose video is
-// not running has no fresh texture, so its scenes are rendered into a small render target of ours first.
-// Nested use (a canvas view inside a canvas that is itself being drawn by one) is refused with a depth guard, so two
-// canvases that show each other cannot recurse. A suspended canvas has no video and shows nothing.
+// A "Fiji Canvas" source shows one scene of another canvas (the main canvas by default) inside any scene, the way a
+// nested scene does. The scene is drawn by libobs itself and handed to it as one of this source's active children,
+// so its sources are shown, ticked and activated like those of any nested scene: nothing here reads a canvas's
+// output texture or renders a whole canvas.
 struct CanvasView {
 	obs_source_t *source = nullptr;
 	std::string canvasName; // empty: the main canvas
-	gs_texrender_t *target = nullptr;
+	std::string sceneName;
+	std::mutex lock; // update() runs on another thread than the graphics thread
+	OBSWeakSource scene;
+	float retry = 0.0f;
 };
 
-thread_local int g_depth = 0; // graphics thread only
+thread_local int g_depth = 0; // render and enumeration depth, this thread only
 
-obs_canvas_t *findCanvas(const std::string &name)
+// The scene as a strong reference, or null. Caller releases.
+obs_source_t *findScene(const std::string &canvasName, const std::string &sceneName)
 {
-	return name.empty() ? obs_get_main_canvas() : obs_get_canvas_by_name(name.c_str());
+	if (sceneName.empty()) {
+		return nullptr;
+	}
+	OBSCanvasAutoRelease canvas = canvasName.empty() ? obs_get_main_canvas() : obs_get_canvas_by_name(canvasName.c_str());
+	if (!canvas) {
+		return nullptr;
+	}
+	obs_source_t *found = obs_canvas_get_source_by_name(canvas, sceneName.c_str());
+	if (found && !obs_source_is_scene(found)) {
+		obs_source_release(found);
+		return nullptr;
+	}
+	return found;
 }
 
-bool canvasSize(obs_canvas_t *canvas, uint32_t &cx, uint32_t &cy)
+void resolve(CanvasView *v)
 {
-	obs_video_info ovi;
-	if (!canvas || !obs_canvas_has_video(canvas) || !obs_canvas_get_video_info(canvas, &ovi)) {
-		return false;
-	}
-	cx = ovi.base_width;
-	cy = ovi.base_height;
-	return cx > 0 && cy > 0;
+	OBSSourceAutoRelease found = findScene(v->canvasName, v->sceneName);
+	OBSWeakSource weak = OBSGetWeakRef(found.Get());
+	std::lock_guard<std::mutex> guard(v->lock);
+	v->scene = weak;
+}
+
+// A strong reference to the scene being shown, or null. Caller releases.
+obs_source_t *current(CanvasView *v)
+{
+	std::lock_guard<std::mutex> guard(v->lock);
+	return obs_weak_source_get_source(v->scene);
 }
 
 const char *getName(void *)
@@ -53,6 +71,8 @@ void update(void *data, obs_data_t *settings)
 {
 	auto *v = static_cast<CanvasView *>(data);
 	v->canvasName = obs_data_get_string(settings, "canvas");
+	v->sceneName = obs_data_get_string(settings, "scene");
+	resolve(v);
 }
 
 void *create(obs_data_t *settings, obs_source_t *source)
@@ -65,106 +85,114 @@ void *create(obs_data_t *settings, obs_source_t *source)
 
 void destroy(void *data)
 {
-	auto *v = static_cast<CanvasView *>(data);
-	if (v->target) {
-		obs_enter_graphics();
-		gs_texrender_destroy(v->target);
-		obs_leave_graphics();
-	}
-	delete v;
-}
-
-uint32_t size(void *data, bool width)
-{
-	auto *v = static_cast<CanvasView *>(data);
-	OBSCanvasAutoRelease canvas = findCanvas(v->canvasName);
-	uint32_t cx = 0, cy = 0;
-	if (!canvasSize(canvas, cx, cy)) {
-		return kEmptySize;
-	}
-	return width ? cx : cy;
+	delete static_cast<CanvasView *>(data);
 }
 
 uint32_t getWidth(void *data)
 {
-	return size(data, true);
+	OBSSourceAutoRelease scene = current(static_cast<CanvasView *>(data));
+	return scene ? obs_source_get_width(scene) : kEmptySize;
 }
 
 uint32_t getHeight(void *data)
 {
-	return size(data, false);
+	OBSSourceAutoRelease scene = current(static_cast<CanvasView *>(data));
+	return scene ? obs_source_get_height(scene) : kEmptySize;
 }
 
-void drawTexture(gs_texture_t *tex, uint32_t cx, uint32_t cy)
+void videoTick(void *data, float seconds)
 {
-	gs_effect_t *effect = obs_get_base_effect(OBS_EFFECT_DEFAULT);
-	gs_eparam_t *image = gs_effect_get_param_by_name(effect, "image");
-	gs_effect_set_texture(image, tex);
-	while (gs_effect_loop(effect, "Draw")) {
-		gs_draw_sprite(tex, 0, cx, cy);
+	auto *v = static_cast<CanvasView *>(data);
+	OBSSourceAutoRelease scene = current(v);
+	if (scene && !obs_source_removed(scene)) {
+		return;
+	}
+	v->retry -= seconds;
+	if (v->retry <= 0.0f) {
+		v->retry = kRetrySeconds;
+		resolve(v);
 	}
 }
 
 void videoRender(void *data, gs_effect_t *)
 {
-	auto *v = static_cast<CanvasView *>(data);
 	if (g_depth > 0) {
-		return; // inside another canvas view's render: never nest, so no loops
+		return; // one level only: a scene that (through other canvas views) shows itself cannot loop
 	}
-	OBSCanvasAutoRelease canvas = findCanvas(v->canvasName);
-	OBSCanvasAutoRelease own = obs_source_get_canvas(v->source);
-	uint32_t cx = 0, cy = 0;
-	if (!canvas || canvas == own || !canvasSize(canvas, cx, cy)) {
-		return; // nothing chosen, itself, or a canvas without video (suspended)
+	OBSSourceAutoRelease scene = current(static_cast<CanvasView *>(data));
+	if (!scene || obs_source_removed(scene)) {
+		return;
 	}
-
 	++g_depth;
-	if (obs_canvas_video_active(canvas)) {
-		obs_render_canvas_texture(canvas);
-	} else {
-		if (!v->target) {
-			v->target = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
-		}
-		gs_texrender_reset(v->target);
-		if (gs_texrender_begin(v->target, cx, cy)) {
-			vec4 clear;
-			vec4_zero(&clear);
-			gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
-			gs_ortho(0.0f, float(cx), 0.0f, float(cy), -100.0f, 100.0f);
-			gs_blend_state_push();
-			gs_blend_function(GS_BLEND_ONE, GS_BLEND_INVSRCALPHA);
-			obs_canvas_render(canvas);
-			gs_blend_state_pop();
-			gs_texrender_end(v->target);
-			if (gs_texture_t *tex = gs_texrender_get_texture(v->target)) {
-				drawTexture(tex, cx, cy);
-			}
-		}
-	}
+	obs_source_video_render(scene);
 	--g_depth;
+}
+
+// Tells libobs which scene this source draws, so it is activated and ticked like a nested scene's children.
+void enumChildren(void *data, obs_source_enum_proc_t proc, void *param)
+{
+	if (g_depth > 0) {
+		return; // a loop of canvas views: stop here
+	}
+	auto *v = static_cast<CanvasView *>(data);
+	OBSSourceAutoRelease scene = current(v);
+	if (scene && scene.Get() != v->source) {
+		++g_depth;
+		proc(v->source, scene, param);
+		--g_depth;
+	}
+}
+
+bool addScene(void *param, obs_source_t *scene)
+{
+	auto *list = static_cast<obs_property_t *>(param);
+	const char *name = obs_source_get_name(scene);
+	obs_property_list_add_string(list, name, name);
+	return true;
+}
+
+void fillScenes(obs_property_t *list, const char *canvasName)
+{
+	obs_property_list_clear(list);
+	OBSCanvasAutoRelease canvas =
+		(!canvasName || !*canvasName) ? obs_get_main_canvas() : obs_get_canvas_by_name(canvasName);
+	if (canvas) {
+		obs_canvas_enum_scenes(canvas, addScene, list);
+	}
+}
+
+bool canvasChanged(void *, obs_properties_t *props, obs_property_t *, obs_data_t *settings)
+{
+	fillScenes(obs_properties_get(props, "scene"), obs_data_get_string(settings, "canvas"));
+	return true;
 }
 
 bool addCanvas(void *param, obs_canvas_t *canvas)
 {
 	auto *list = static_cast<obs_property_t *>(param);
-	if (obs_canvas_get_flags(canvas) & MAIN) {
-		return true; // added first by the caller
-	}
-	if (obs_canvas_get_flags(canvas) & EPHEMERAL) {
-		return true; // previews and devices are not canvases a streamer made
+	const uint32_t flags = obs_canvas_get_flags(canvas);
+	if ((flags & MAIN) || (flags & EPHEMERAL)) {
+		return true; // main is added first by the caller; previews and devices are not canvases a streamer made
 	}
 	const char *name = obs_canvas_get_name(canvas);
 	obs_property_list_add_string(list, name, name);
 	return true;
 }
 
-obs_properties_t *getProperties(void *)
+obs_properties_t *getProperties(void *data)
 {
 	obs_properties_t *props = obs_properties_create();
-	obs_property_t *list = obs_properties_add_list(props, "canvas", obs_module_text("CanvasView.Canvas"),
-						       OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
-	obs_property_list_add_string(list, obs_module_text("CanvasView.Main"), "");
-	obs_enum_canvases(addCanvas, list);
+	obs_property_t *canvases = obs_properties_add_list(props, "canvas", obs_module_text("CanvasView.Canvas"),
+							    OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
+	obs_property_list_add_string(canvases, obs_module_text("CanvasView.Main"), "");
+	obs_enum_canvases(addCanvas, canvases);
+	obs_property_set_modified_callback2(canvases, canvasChanged, nullptr);
+
+	obs_property_t *scenes = obs_properties_add_list(props, "scene", obs_module_text("CanvasView.Scene"),
+							  OBS_COMBO_TYPE_EDITABLE, OBS_COMBO_FORMAT_STRING);
+	auto *v = static_cast<CanvasView *>(data);
+	fillScenes(scenes, v ? v->canvasName.c_str() : "");
+
 	obs_properties_add_text(props, "hint", obs_module_text("CanvasView.Hint"), OBS_TEXT_INFO);
 	return props;
 }
@@ -172,6 +200,7 @@ obs_properties_t *getProperties(void *)
 void getDefaults(obs_data_t *settings)
 {
 	obs_data_set_default_string(settings, "canvas", "");
+	obs_data_set_default_string(settings, "scene", "");
 }
 
 } // namespace
@@ -190,7 +219,10 @@ void registerCanvasView()
 	info.get_defaults = getDefaults;
 	info.get_width = getWidth;
 	info.get_height = getHeight;
+	info.video_tick = videoTick;
 	info.video_render = videoRender;
+	info.enum_active_sources = enumChildren;
+	info.enum_all_sources = enumChildren;
 	info.get_properties = getProperties;
 	obs_register_source(&info);
 }

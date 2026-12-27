@@ -18,8 +18,8 @@ press from OBS, a browser or your phone.
 - Extra canvases, each in its own dock, with their own scenes, sources and transitions.
 - Studio mode per canvas: the **Studio Mode** button on a canvas dock splits it into Preview and Program.
   Picking a scene only changes the preview until you press **Transition**.
-- **Fiji Canvas** source: add it to any scene to show another canvas (the main one by default) inside it, for example
-  an extra canvas's output on the main canvas with other sources on top.
+- **Fiji Canvas** source: add it to any scene, pick a canvas and one of its scenes, and that scene shows inside it like
+  a nested scene, for example a scene of an extra canvas on the main canvas with other sources on top.
 - Hotkeys per canvas for Transition and for turning studio mode on and off, and an option to swap preview
   and program after a transition.
 
