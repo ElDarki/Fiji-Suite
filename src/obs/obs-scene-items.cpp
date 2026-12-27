@@ -13,6 +13,7 @@
 #include <QMetaObject>
 
 #include <map>
+#include <string>
 
 namespace fiji::obs {
 
@@ -506,12 +507,41 @@ model::ExistingSources ObsSceneItems::existingSources(const QString &typeId)
 	return out;
 }
 
+// A scene of another canvas that libobs will not nest as a scene item is shown through a "Fiji Canvas" source that
+// points at it (the source keeps that scene shown and drawn); its setting is "<canvas name>\x1f<scene name>".
+static void addCanvasViewOf(obs_scene_t *scene, obs_source_t *shown)
+{
+	OBSCanvasAutoRelease canvas = obs_source_get_canvas(shown);
+	if (!canvas || (obs_canvas_get_flags(canvas) & MAIN)) {
+		blog(LOG_WARNING, "[Fiji Suite] Could not nest scene '%s'", obs_source_get_name(shown));
+		return;
+	}
+	const std::string target = std::string(obs_canvas_get_name(canvas)) + '\x1f' + obs_source_get_name(shown);
+	OBSDataAutoRelease settings = obs_data_create();
+	obs_data_set_string(settings, "target", target.c_str());
+	const std::string base = std::string(obs_canvas_get_name(canvas)) + " / " + obs_source_get_name(shown);
+	std::string name = base;
+	for (int n = 2; OBSSourceAutoRelease taken = obs_get_source_by_name(name.c_str()); ++n) {
+		name = base + " " + std::to_string(n);
+	}
+	OBSSourceAutoRelease view = obs_source_create("fiji_canvas_view", name.c_str(), settings, nullptr);
+	if (!view || !obs_scene_add(scene, view)) {
+		blog(LOG_WARNING, "[Fiji Suite] Could not add scene '%s' of canvas '%s'", obs_source_get_name(shown),
+		     obs_canvas_get_name(canvas));
+	} else {
+		blog(LOG_INFO, "[Fiji Suite] Scene '%s' of canvas '%s' added through a Fiji Canvas source",
+		     obs_source_get_name(shown), obs_canvas_get_name(canvas));
+	}
+}
+
 void ObsSceneItems::addExisting(const QString &uuid)
 {
 	obs_scene_t *scene = d->scene ? d->scene() : nullptr;
 	OBSSourceAutoRelease source = obs_get_source_by_uuid(uuid.toUtf8().constData());
 	if (scene && source) {
-		obs_scene_add(scene, source);
+		if (!obs_scene_add(scene, source) && obs_source_is_scene(source)) {
+			addCanvasViewOf(scene, source);
+		}
 	}
 }
 
