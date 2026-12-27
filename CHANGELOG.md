@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org); the README says what each part means here.
 
+## Unreleased
+
+- A new **Fiji Canvas** source draws another canvas (the main one by default) inside any scene, so what an extra
+  canvas shows can sit on the main canvas next to other sources. It shows nothing for a canvas that is suspended
+  or for the canvas the scene itself belongs to. `app/canvas-view-source.cpp`; no change to the bot contract.
+
 ## 0.13.1
 
 - Adding a source from the Add menu on the extra canvases no longer fails at random. The menu is shown on the stack

@@ -291,6 +291,8 @@ target_sources(${PROJECT_NAME} PRIVATE
   src/obs/obs-captures.cpp
   src/obs/obs-audio-level.cpp
   src/obs/obs-audio-level.hpp
+  src/app/canvas-view-source.cpp
+  src/app/canvas-view-source.hpp
   src/app/reactive-image-source.cpp
   src/app/reactive-image-source.hpp
   src/obs/obs-captures.hpp
